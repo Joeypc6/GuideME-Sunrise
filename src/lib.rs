@@ -64,27 +64,25 @@ impl Hooks for Mod {
     }
 
     fn register_client_commands(&self, _host: &mut dyn ClientHost, event: &mut RegisterClientCommandsEvent<'_>) {
-        event.commands.push(Command::new("guideme [namespace:word] [page:text]"));
-    }
-
-    fn command(&self, _host: &mut dyn ClientHost, event: &mut CommandEvent<'_>) -> Flow {
-        let mut words = event.command.trim_start_matches('/').split_whitespace();
-        if words.next() != Some("guideme") {
-            return Flow::Continue;
-        }
-        let ns = words.next();
-        // `/guideme <namespace> <page.md>` opens that page (a test's way in); an unknown page, the start page.
-        let page = words.next();
-        let target = book::with_guides(|gs| {
-            gs.iter()
-                .enumerate()
-                .find(|(_, g)| !g.commands && ns.is_none_or(|n| g.ns == n))
-                .map(|(i, g)| (i, page.filter(|p| g.pages.contains_key(*p)).map(str::to_owned).unwrap_or_else(|| g.start.clone())))
-        });
-        if let Some(t) = target {
-            view::with(|v| v.pending = Some(t));
-        }
-        Flow::Cancel
+        // `/guideme [namespace] [page.md]`: that guide's page (a test's way in); an unknown page, the start page.
+        event.commands.push(Command::new("guideme [namespace:word] [page:text]").executes_client(|_host, call| {
+            let arg = |n: &str| match call.argument(n) {
+                Some(CommandArgumentValue::String(s)) => Some(s.trim().to_owned()),
+                _ => None,
+            };
+            let (ns, page) = (arg("namespace"), arg("page"));
+            let target = book::with_guides(|gs| {
+                gs.iter()
+                    .enumerate()
+                    .find(|(_, g)| !g.commands && ns.as_deref().is_none_or(|n| g.ns == n))
+                    .map(|(i, g)| (i, page.clone().filter(|p| g.pages.contains_key(p)).unwrap_or_else(|| g.start.clone())))
+            });
+            let found = target.is_some();
+            if let Some(t) = target {
+                view::with(|v| v.pending = Some(t));
+            }
+            found.then_some(1)
+        }));
     }
 
     fn datapack_sync(&self, _host: &mut dyn ServerHost, event: &mut DatapackSyncEvent<'_>) {

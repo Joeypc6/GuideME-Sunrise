@@ -1,7 +1,7 @@
 //! The guide's Markdown, with AE2's tags (`appeng.client.guidebook.compiler`): headings, paragraphs (bold, italic,
 //! code, links, `<ItemLink>`), lists, quotes, code blocks, tables, rules, `<ItemImage>`, `<BlockImage>`, `<ItemIcon>`,
 //! `<ItemGrid>`, `<Row>`/`<Column>`, `<RecipeFor>`, `<Recipe>`, `<GameScene>` with `<ImportStructure>`, `<Block>`
-//! and `<IsometricCamera>`, `<SubPages>` and `<CategoryIndex>`. Unknown tags keep their text.
+//! `<IsometricCamera>` and the scene annotations, `<SubPages>` and `<CategoryIndex>`. Unknown tags keep their text.
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Link {
@@ -30,6 +30,56 @@ pub(crate) struct Scene {
     pub zoom: f32,
     pub yaw: f32,
     pub pitch: f32,
+    /// `<BoxAnnotation>`, `<LineAnnotation>` and `<DiamondAnnotation>`, in scene coordinates.
+    pub annotations: Vec<Annotation>,
+}
+
+/// A scene mark (GuideME's `InWorldAnnotation`): drawn over the scene, its text the tooltip under the pointer.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Annotation {
+    pub shape: Shape,
+    /// ARGB.
+    pub color: u32,
+    /// Line width in blocks (GuideME's default 0.5 / 16).
+    pub thickness: f32,
+    pub text: String,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Shape {
+    Box([f32; 3], [f32; 3]),
+    Line([f32; 3], [f32; 3]),
+    Diamond([f32; 3]),
+}
+
+/// `"1.5 0 2"`: a point in the scene.
+fn vec3(v: &str) -> Option<[f32; 3]> {
+    let mut it = v.split([' ', ',']).filter(|s| !s.is_empty()).map(|s| s.parse::<f32>().ok());
+    Some([it.next()??, it.next()??, it.next()??])
+}
+
+/// `#RRGGBB` or `#AARRGGBB` (GuideME's colour attribute); white otherwise.
+pub(crate) fn color(v: Option<&str>) -> u32 {
+    let Some(h) = v.and_then(|v| v.trim().strip_prefix('#')) else { return 0xFFFF_FFFF };
+    match (h.len(), u32::from_str_radix(h, 16)) {
+        (6, Ok(c)) => 0xFF00_0000 | c,
+        (8, Ok(c)) => c,
+        _ => 0xFFFF_FFFF,
+    }
+}
+
+/// One annotation tag (its opening line).
+pub(crate) fn annotation(tag: &str) -> Option<Annotation> {
+    let name: String = tag.trim_start().trim_start_matches('<').chars().take_while(|c| c.is_alphanumeric()).collect();
+    let v = |k: &str| attr(tag, k).as_deref().and_then(vec3);
+    let shape = match name.as_str() {
+        "BoxAnnotation" => Shape::Box(v("min")?, v("max")?),
+        "LineAnnotation" => Shape::Line(v("from")?, v("to")?),
+        "DiamondAnnotation" => Shape::Diamond(v("pos")?),
+        _ => return None,
+    };
+    let thickness = attr(tag, "thickness").and_then(|t| t.parse().ok()).unwrap_or(0.5 / 16.0);
+    Some(Annotation { shape, color: color(attr(tag, "color").as_deref()), thickness, text: String::new() })
 }
 
 #[derive(Clone, Debug)]
@@ -255,6 +305,31 @@ pub(crate) fn blocks(body: &str, ns: &str) -> Vec<Block> {
                         } else if l.starts_with("<IsometricCamera") {
                             s.yaw = attr(l, "yaw").and_then(|v| v.parse().ok()).unwrap_or(s.yaw);
                             s.pitch = attr(l, "pitch").and_then(|v| v.parse().ok()).unwrap_or(s.pitch);
+                        } else if let Some(open) = l.strip_prefix('<').filter(|r| r.contains("Annotation")).and(annotation(l)) {
+                            // Its text runs to the closing tag (none when the tag closes itself).
+                            let mut a = open;
+                            let closing = |l: &str| l.contains("</BoxAnnotation") || l.contains("</LineAnnotation") || l.contains("</DiamondAnnotation");
+                            let after = l.split_once('>').map(|(_, r)| r).unwrap_or("");
+                            if !l.ends_with("/>") {
+                                let mut text = vec![after.split("</").next().unwrap_or("").trim().to_owned()];
+                                if !closing(l) {
+                                    while j + 1 < lines.len() {
+                                        j += 1;
+                                        let t = lines[j].trim();
+                                        text.push(t.split("</").next().unwrap_or("").trim().to_owned());
+                                        if closing(t) {
+                                            break;
+                                        }
+                                    }
+                                }
+                                a.text = text.into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join(" ");
+                            }
+                            s.annotations.push(a);
+                            if j + 1 >= lines.len() {
+                                break;
+                            }
+                            j += 1;
+                            continue;
                         } else if l.starts_with("<Block ") {
                             let p = |k: &str| attr(l, k).and_then(|v| v.parse().ok()).unwrap_or(0);
                             let pos = [p("x"), p("y"), p("z")];

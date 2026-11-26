@@ -1,7 +1,7 @@
 # GuideME for Sunrise (the W guide)
 
 AE2's guidebook (LGPL-3.0; see `LICENSE`, `NOTICE`) as **one shared library mod** for [Sunrise](https://playsunrise.net)
-(Minecraft Java 26.3), mod id `guideme`, version 0.1.0, client side. Applied Energistics 2, Iron Furnaces,
+(Minecraft Java 26.3), mod id `guideme`, version 0.1.2, client side. Applied Energistics 2, Iron Furnaces,
 Hostile Neural Networks, Tinkers' Construct, JEI and Jade for Sunrise read their guides through it.
 
 ## Adding a guide to a mod: files only
@@ -28,17 +28,19 @@ What is read (the same as AE2's guide and our upstream tools write):
   recognised; other languages need a lang file with that key); English where a page has none. UI strings in `assets/guideme/lang` (en, es, de).
 - **Scenes**: `<GameScene>` with `<ImportStructure src="x.snbt"/>` (structure SNBT, read here), our tools'
   `x.json` (`{"blocks": [[x,y,z,"id[props]"] | [x,y,z,"id",{props}]]}`; a `.snbt` src falls back to the `.json` of
-  the same name), inline `<Block id x y z/>`, and `<IsometricCamera yaw pitch/>`.
+  the same name), inline `<Block id x y z/>`, `<IsometricCamera yaw pitch/>`, and the annotations
+  `<BoxAnnotation min max>`, `<LineAnnotation from to>`, `<DiamondAnnotation pos>` (`color`, `thickness`; the
+  text inside is the tooltip over the mark).
 
 Markdown and tags: headings, paragraphs, **bold**, *italic*, `code`, links to pages (relative, `../x.md`),
 `<ItemLink id/>`, lists (nested, numbered), quotes, code blocks, tables, rules, `<ItemImage>`, `<BlockImage>`,
 `<ItemIcon>`, `<Row>`/`<Column>`/`<ItemGrid>`, `<RecipeFor id/>`, `<Recipe id/>`, `<SubPages/>`,
 `<CategoryIndex category/>`, pictures (`![alt](src)` and `<img src alt/>`). Ids without a namespace are the guide's own.
-- **Pictures**: `src` is read as GuideME reads it (relative to the page, `/x.png`
-  from the guide's root, `ns:x.png` from that namespace's guide root). Sunrise's GUI atlas reads only `textures/`,
-  so the PNG must also be at `assets/<ns>/textures/gui/ae2guide/<path>` (or `textures/gui/guide/<path>`, where our
-  upstream tools put them); it is drawn at its own size, shrunk to the page's width. Without one, the alt text shows
-  as `[alt]`, as before.
+- **Pictures**: `src` is read as GuideME reads it (relative to the page, `/x.png` from the guide's root, `ns:x.png`
+  from that namespace's guide root), the PNG where the page has it in `ae2guide/`, drawn straight from there. A copy
+  under `assets/<ns>/textures/gui/ae2guide/<path>` or `textures/gui/guide/<path>` (from the GUI atlas, where our
+  upstream tools and older guides put them) is still read when `ae2guide/` has none. It is drawn at its own size,
+  shrunk to the page's width; a missing one shows its alt text as `[alt]`.
 
 ## Using it
 
@@ -68,16 +70,14 @@ scene from `.snbt` (drawn with real models) and a drag that turned it; `/guideme
 
 ## Workarounds kept, and why (mod API gaps)
 
-- **An overlay over container screens**: `mod_screen_open` refuses while another screen is open, so W draws the
-  guide in `screen_render_post` over that screen and takes its input in the `screen_*_pre` hooks. Over the world
-  (`/guideme`) it is a real mod screen.
-- **Entities and particles in scenes**: Sunrise's `Scene` can hold entities (`SceneEntity`) and particles
-  (`SceneParticle`), but this port doesn't parse GuideME's `<Entity>` tag, and no guide page here uses one; the
-  annotations below are marks, not particles.
-- **Scene annotations** (`<BoxAnnotation>`, `<LineAnnotation>`, `<DiamondAnnotation>`) are not drawn: the scene's
-  projection is the game's (`SceneView`), and the API doesn't hand back the matrix to place marks with.
-- **Pictures** draw from the GUI atlas (`gui_sprite` + `DrawContext::sprite`), so the PNG needs a copy under
-  `textures/gui/`: a PNG decoder for `ae2guide/` files would be a non-API crate (`mod_image` takes raw RGBA), and
-  runtime sprites cap at 256x256 and 128 in all.
+- **An overlay over container screens**: `mod_screen_open` replaces the open screen and runs its close cleanup (a
+  container's menu closes with it), and there is no way back to it, so W draws the guide in `screen_render_post`
+  over that screen and takes its input in the `screen_*_pre` hooks. Over the world (`/guideme`) it is a real mod
+  screen.
+- **Entities in scenes**: not an API gap (Sunrise's `Scene` holds `SceneEntity` and `SceneParticle`); this port
+  doesn't parse GuideME's `<Entity>` tag yet, as no guide page here uses one.
+- **Scene annotations** are drawn over the scene, always on top (as GuideME's `alwaysOnTop`): the API draws the
+  scene but hands back neither its matrix nor its depth, so the marks are placed with `SceneView`'s documented
+  transform (Sunrise's `scene_matrix`, the same since Dev 2026-11-24) and can't be hidden behind blocks.
 - **Block entities in scenes** draw only for mod block entities the scene names (`SceneBlockEntity`); structure
   SNBT block-entity data is not read.

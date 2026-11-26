@@ -79,6 +79,23 @@ pub(crate) fn with_guides<T>(f: impl FnOnce(&[Guide]) -> T) -> T {
 /// The commands books as read (every page, every level); the menu opens a copy cut to the player's level.
 pub(crate) static COMMAND_BOOKS: Mutex<Vec<Guide>> = Mutex::new(Vec::new());
 
+/// Every guide's pictures (`<ns>:<path under ae2guide/>`) and their sizes, read from the PNG headers on reload. Kept
+/// apart from `GUIDES` so a page can show another guide's picture while it holds that lock.
+static IMAGES: Mutex<BTreeMap<String, [u32; 2]>> = Mutex::new(BTreeMap::new());
+
+pub(crate) fn image_size(ns: &str, path: &str) -> Option<[u32; 2]> {
+    IMAGES.lock().unwrap_or_else(|e| e.into_inner()).get(&format!("{ns}:{path}")).copied()
+}
+
+/// A PNG's width and height from its `IHDR` chunk (bytes 16..24); None for anything else.
+pub(crate) fn png_size(bytes: &[u8]) -> Option<[u32; 2]> {
+    if bytes.len() < 24 || &bytes[..8] != b"\x89PNG\r\n\x1a\n" || &bytes[12..16] != b"IHDR" {
+        return None;
+    }
+    let be = |i: usize| u32::from_be_bytes([bytes[i], bytes[i + 1], bytes[i + 2], bytes[i + 3]]);
+    Some([be(16), be(20)]).filter(|s| s[0] > 0 && s[1] > 0)
+}
+
 pub(crate) struct Listener {
     commands: bool,
 }
@@ -86,7 +103,14 @@ pub(crate) struct Listener {
 impl ClientReloadListener for Listener {
     fn prepare(&self, context: &ClientReloadContext) -> Result<Box<dyn FnOnce() + Send + 'static>, ReloadResourceError> {
         let mut by_ns: BTreeMap<String, Vec<(String, Vec<u8>)>> = BTreeMap::new();
+        let mut images = BTreeMap::new();
         for id in context.list() {
+            if id.path().ends_with(".png") {
+                if let Some(size) = context.read(id).and_then(|b| png_size(&b)) {
+                    images.insert(format!("{}:{}", id.namespace(), id.path()), size);
+                }
+                continue;
+            }
             if let Some(bytes) = context.read(id) {
                 by_ns.entry(id.namespace().to_owned()).or_default().push((id.path().to_owned(), bytes.to_vec()));
             }
@@ -101,6 +125,7 @@ impl ClientReloadListener for Listener {
                 *COMMAND_BOOKS.lock().unwrap_or_else(|e| e.into_inner()) = guides;
             } else {
                 *GUIDES.lock().unwrap_or_else(|e| e.into_inner()) = guides;
+                *IMAGES.lock().unwrap_or_else(|e| e.into_inner()) = images;
             }
         }))
     }

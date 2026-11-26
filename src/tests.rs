@@ -106,3 +106,51 @@ fn commands_menu_is_cut_to_the_level() {
     assert_eq!(owner.pages["under_op.md"].nav.parent.as_deref(), Some("op.md"));
     assert!(book::commands_for("other", 4).is_none());
 }
+
+#[test]
+fn scene_annotations() {
+    let b = md::blocks("<GameScene zoom=\"4\">\n  <ImportStructure src=\"s.snbt\" />\n  <BoxAnnotation color=\"#dddddd\" min=\"1.2 0.2 3.2\" max=\"1.8 0.8 3.8\" alwaysOnTop={true} thickness=\"0.05\">\n        More than 8 channels\n        are cut off.\n  </BoxAnnotation>\n  <LineAnnotation color=\"#80ff0000\" from=\"0 0 0\" to=\"1 1 1\" alwaysOnTop={true}/>\n  <DiamondAnnotation pos=\"2 0.5 2\" color=\"#00ff00\">Here</DiamondAnnotation>\n  <IsometricCamera yaw=\"90\" pitch=\"20\" />\n</GameScene>\n\nAfter.\n", "ae2");
+    let md::Block::Scene(s) = &b[0] else { panic!("{:?}", b[0]) };
+    assert_eq!(s.structures, vec!["s.snbt"]);
+    assert_eq!((s.yaw, s.pitch), (90.0, 20.0));
+    assert_eq!(s.annotations.len(), 3);
+    let a = &s.annotations[0];
+    assert_eq!(a.shape, md::Shape::Box([1.2, 0.2, 3.2], [1.8, 0.8, 3.8]));
+    assert_eq!((a.color, a.thickness), (0xFFDD_DDDD, 0.05));
+    assert_eq!(a.text, "More than 8 channels are cut off.");
+    assert_eq!(s.annotations[1].shape, md::Shape::Line([0.0; 3], [1.0; 3]));
+    assert_eq!(s.annotations[1].color, 0x80FF_0000);
+    assert_eq!(s.annotations[1].text, "");
+    assert_eq!(s.annotations[2].shape, md::Shape::Diamond([2.0, 0.5, 2.0]));
+    assert_eq!(s.annotations[2].text, "Here");
+    // The scene's text stays out of the page; the paragraph after it is kept.
+    assert_eq!(b.len(), 2);
+}
+
+#[test]
+fn scene_point_matches_sunrise() {
+    use crate::view::scene_point;
+    use mod_api::SceneView;
+    let rect = [0.0, 0.0, 100.0, 100.0];
+    let close = |a: [f32; 2], b: [f32; 2]| (a[0] - b[0]).abs() < 1e-3 && (a[1] - b[1]).abs() < 1e-3;
+    // Unturned: seen from the north looking south, so east (+x) is on the left and up is up.
+    let v = SceneView::new([0.0; 3], 0.0, 0.0, 10.0);
+    assert!(close(scene_point(rect, v, [0.0; 3]), [50.0, 50.0]));
+    assert!(close(scene_point(rect, v, [1.0, 0.0, 0.0]), [40.0, 50.0]));
+    assert!(close(scene_point(rect, v, [0.0, 1.0, 0.0]), [50.0, 40.0]));
+    // Turned 90 degrees counterclockwise seen from above: south (+z) comes to the left.
+    let v = SceneView::new([0.0; 3], 90.0, 0.0, 10.0);
+    assert!(close(scene_point(rect, v, [0.0, 0.0, 1.0]), [40.0, 50.0]));
+    // Tilted: the top towards the viewer, so the far (south) side rises.
+    let v = SceneView::new([0.0; 3], 0.0, 90.0, 10.0);
+    assert!(close(scene_point(rect, v, [0.0, 0.0, 1.0]), [50.0, 40.0]));
+}
+
+#[test]
+fn png_header_size() {
+    let mut png = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR".to_vec();
+    png.extend(300u32.to_be_bytes());
+    png.extend(120u32.to_be_bytes());
+    assert_eq!(book::png_size(&png), Some([300, 120]));
+    assert_eq!(book::png_size(b"not a png at all, no header"), None);
+}

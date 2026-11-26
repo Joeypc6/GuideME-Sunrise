@@ -6,6 +6,7 @@
 use crate::book::{self, Guide, with_guides};
 use crate::md::{self, Block, Link, Span};
 use mod_api::serde_json::Value;
+use mod_api::client::hud_layout;
 use mod_api::*;
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
@@ -47,6 +48,8 @@ pub(crate) struct View {
     pub scenes: HashMap<usize, (f32, f32, f32)>,
     pub dragging: Option<usize>,
     pub targets: Vec<([f32; 4], Target)>,
+    /// This frame's scene annotations with text: where each was drawn and its tooltip.
+    pub tips: Vec<Tip>,
     pub rect: [f32; 4],
     pub content: [f32; 4],
     pub nav: [f32; 4],
@@ -653,6 +656,7 @@ pub(crate) fn draw(host: &dyn ClientHost, draw: &mut dyn DrawContext, mouse: [f3
             return None;
         }
         v.targets.clear();
+        v.tips.clear();
         if v.lang.is_empty() {
             v.lang = language(host);
         }
@@ -755,8 +759,8 @@ fn render(v: &mut View, host: &dyn ClientHost, draw: &mut dyn DrawContext, guide
     v.targets.push((nav, Target::Nav));
     let mut y = nav[1] + 4.0 - v.nav_scroll;
     // The tree is cut to its panel (GuideME's scissor), so a row scrolled half out shows its half.
-    let nav_clipped = draw.push_clip(nav).is_ok();
     let nav_first = v.targets.len();
+    let mut tree = |draw: &mut dyn DrawContext| {
     for (depth, path) in &rows {
         let Some(p) = guide.page(path, &v.lang) else { continue };
         if !p.requires.iter().all(|i| ids(host).contains_key(i.as_str())) {
@@ -784,8 +788,10 @@ fn render(v: &mut View, host: &dyn ClientHost, draw: &mut dyn DrawContext, guide
         }
         y += 12.0;
     }
-    if nav_clipped {
-        let _ = draw.pop_clip();
+    };
+    // `with_scissor` calls back only when it clips; refused, the tree is drawn uncut.
+    if draw.with_scissor(nav, &mut tree).is_err() {
+        tree(draw);
     }
     cut_targets(v, nav_first, nav);
     v.nav_height = y + v.nav_scroll - nav[1];
@@ -804,8 +810,8 @@ fn render(v: &mut View, host: &dyn ClientHost, draw: &mut dyn DrawContext, guide
     let mut scene_n = 0;
     // The page is cut to its panel (GuideME's scroll area scissor): what is partly on it shows its part, and the
     // places that take clicks are cut to match.
-    let page_clipped = draw.push_clip(content).is_ok();
     let page_first = v.targets.len();
+    let mut body = |draw: &mut dyn DrawContext| {
     // A commands page says who may run it: "Everyone", or the operator level the server checks (the menu only lists
     // what the player's level allows).
     if guide.commands {
@@ -966,6 +972,7 @@ fn render(v: &mut View, host: &dyn ClientHost, draw: &mut dyn DrawContext, guide
                     if scene.blocks.is_empty() {
                         draw.text("?", [rect[0] + 2.0, rect[1] + 2.0], DIM, false);
                     }
+                    annotations(draw, &mut v.tips, rect, &s.annotations, SceneView::new(center, yaw, pitch, scale));
                     v.targets.push((rect, Target::Scene(idx)));
                 }
                 y += size + 6.0;
@@ -1000,12 +1007,21 @@ fn render(v: &mut View, host: &dyn ClientHost, draw: &mut dyn DrawContext, guide
                 y += 4.0;
             }
             Block::Image(alt, src) => {
-                // The PNG, from the GUI atlas (see `image_sprite`); its alt text when no sprite has it.
-                if let Some((name, size)) = image_sprite(host, &guide.ns, &v.page, src) {
+                // The PNG where the guide has it (see `image`); its alt text when the guide has no such picture.
+                if let Some((pic, size)) = image(host, guide, &v.page, src) {
                     let scale = (width / size[0] as f32).min(1.0);
                     let (w, h) = (size[0] as f32 * scale, size[1] as f32 * scale);
                     if y + h > clip[0] && y < clip[1] {
-                        draw.sprite(&name, [0.0, 0.0, size[0] as f32, size[1] as f32], [left + (width - w) / 2.0, y, w, h], None);
+                        let dst = [left + (width - w) / 2.0, y, w, h];
+                        match pic {
+                            Pic::Texture(id) => {
+                                let tex = [size[0] as i32, size[1] as i32];
+                                let _ = draw.draw_gui(&mut |c| c.texture(&id, dst, GuiBlitRegion::new([0.0, 0.0], tex, tex), 0xFFFF_FFFF));
+                            }
+                            Pic::Sprite(name) => {
+                                let _ = draw.sprite(&name, [0.0, 0.0, size[0] as f32, size[1] as f32], dst, None);
+                            }
+                        }
                     }
                     y += h + 6.0;
                 } else {
@@ -1017,8 +1033,9 @@ fn render(v: &mut View, host: &dyn ClientHost, draw: &mut dyn DrawContext, guide
             }
         }
     }
-    if page_clipped {
-        let _ = draw.pop_clip();
+    };
+    if draw.with_scissor(content, &mut body).is_err() {
+        body(draw);
     }
     cut_targets(v, page_first, content);
     v.page_height = y + v.scroll - content[1];
@@ -1033,29 +1050,155 @@ fn render(v: &mut View, host: &dyn ClientHost, draw: &mut dyn DrawContext, guide
     // The tooltip under the pointer is drawn by `draw` once the guide's locks are released: an item's tooltip runs
     // every mod's tooltip hook (this one's too), which would wait forever for the locks this frame holds.
     v.hover = v.target_at(mouse);
+    // Over a scene, an annotation's text (the last drawn on top wins); the scene still takes the drag and the wheel.
+    if matches!(v.hover, Some(Target::Scene(_)))
+        && let Some(t) = v.tips.iter().rev().find(|t| t.hit(mouse))
+    {
+        v.hover = Some(Target::Tip(t.text.clone()));
+    }
 }
 
-/// A page picture's GUI sprite and size. `src` is read as GuideME reads it (relative to the page, `/` from the
-/// guide's root, `ns:path` from that guide's root); the PNG is looked up in the GUI atlas as
-/// `<ns>:gui/ae2guide/<path>` (the same file under `assets/<ns>/textures/gui/ae2guide/`), then as
-/// `<ns>:gui/guide/<path>` (where our upstream tools put the pictures). Sunrise's GUI atlas reads only
-/// `textures/`, so a PNG left in `ae2guide/` alone is not found: the alt text shows instead.
-fn image_sprite(host: &dyn ClientHost, ns: &str, page: &str, src: &str) -> Option<(String, [u32; 2])> {
+/// An annotation with text, as drawn this frame: its GUI points (a line's two ends, a box's corners, a diamond's
+/// centre) for the pointer test.
+pub(crate) struct Tip {
+    pts: Vec<[f32; 2]>,
+    line: bool,
+    pad: f32,
+    text: String,
+}
+
+impl Tip {
+    fn hit(&self, at: [f32; 2]) -> bool {
+        if self.line {
+            let (a, b) = (self.pts[0], self.pts[1]);
+            let d = [b[0] - a[0], b[1] - a[1]];
+            let len2 = (d[0] * d[0] + d[1] * d[1]).max(1e-6);
+            let t = (((at[0] - a[0]) * d[0] + (at[1] - a[1]) * d[1]) / len2).clamp(0.0, 1.0);
+            let q = [a[0] + d[0] * t - at[0], a[1] + d[1] * t - at[1]];
+            return q[0] * q[0] + q[1] * q[1] <= self.pad * self.pad;
+        }
+        let (lo, hi) = self.pts.iter().fold(([f32::MAX; 2], [f32::MIN; 2]), |(lo, hi), p| {
+            ([lo[0].min(p[0]), lo[1].min(p[1])], [hi[0].max(p[0]), hi[1].max(p[1])])
+        });
+        at[0] >= lo[0] - self.pad && at[0] <= hi[0] + self.pad && at[1] >= lo[1] - self.pad && at[1] <= hi[1] + self.pad
+    }
+}
+
+/// Where scene point `p` lands in the GUI box `rect` (x, y, w, h) seen as `view` says. The API draws the scene but
+/// hands back no matrix, so this is `SceneView`'s documented transform: the view's centre at the box's middle,
+/// `scale` GUI pixels a block, unturned seen from the north, `yaw` turning it counterclockwise seen from above and
+/// `pitch` tilting its top towards the viewer (Sunrise's `scene_matrix`: middle * scale(-s) * rotX(-pitch) *
+/// rotY(yaw) * (p - centre), GUI y down).
+pub(crate) fn scene_point(rect: [f32; 4], view: SceneView, p: [f32; 3]) -> [f32; 2] {
+    let v = [p[0] - view.center[0], p[1] - view.center[1], p[2] - view.center[2]];
+    let (sy, cy) = view.yaw.to_radians().sin_cos();
+    let x1 = v[0] * cy + v[2] * sy;
+    let z1 = -v[0] * sy + v[2] * cy;
+    let (sp, cp) = (-view.pitch).to_radians().sin_cos();
+    let y2 = v[1] * cp - z1 * sp;
+    [rect[0] + rect[2] / 2.0 - view.scale * x1, rect[1] + rect[3] / 2.0 - view.scale * y2]
+}
+
+/// The scene's annotations (GuideME's `BoxAnnotation`, `LineAnnotation`, `DiamondAnnotation`) over it, cut to its
+/// box. Drawn on top of the blocks (GuideME's `alwaysOnTop`): the scene's depth isn't handed back to test against.
+fn annotations(draw: &mut dyn DrawContext, tips: &mut Vec<Tip>, rect: [f32; 4], list: &[md::Annotation], view: SceneView) {
+    if list.is_empty() {
+        return;
+    }
+    let at = |p: [f32; 3]| scene_point(rect, view, p);
+    // (from, to, width, argb) lines and (centre, argb) diamonds in GUI pixels.
+    let mut lines: Vec<([f32; 2], [f32; 2], f32, u32)> = Vec::new();
+    let mut diamonds: Vec<([f32; 2], u32)> = Vec::new();
+    for a in list {
+        let width = (a.thickness * view.scale).max(1.0);
+        let pts: Vec<[f32; 2]> = match &a.shape {
+            md::Shape::Line(f, t) => {
+                let (f, t) = (at(*f), at(*t));
+                lines.push((f, t, width, a.color));
+                vec![f, t]
+            }
+            md::Shape::Box(lo, hi) => {
+                let c: Vec<[f32; 2]> = (0..8)
+                    .map(|i| at([if i & 1 == 0 { lo[0] } else { hi[0] }, if i & 2 == 0 { lo[1] } else { hi[1] }, if i & 4 == 0 { lo[2] } else { hi[2] }]))
+                    .collect();
+                // The 12 edges: corners differing in one axis bit.
+                for i in 0..8usize {
+                    for bit in [1, 2, 4] {
+                        if i & bit == 0 {
+                            lines.push((c[i], c[i | bit], width, a.color));
+                        }
+                    }
+                }
+                c
+            }
+            md::Shape::Diamond(p) => {
+                let p = at(*p);
+                diamonds.push((p, a.color));
+                vec![p]
+            }
+        };
+        if !a.text.is_empty() {
+            let line = matches!(a.shape, md::Shape::Line(..));
+            let pad = if line { (width / 2.0).max(3.0) } else if pts.len() == 1 { 5.0 } else { 1.0 };
+            tips.push(Tip { pts, line, pad, text: a.text.clone() });
+        }
+    }
+    let _ = draw.draw_gui(&mut |c| {
+        c.scope(&[], Some(rect), &mut |c| {
+            for (f, t, w, argb) in &lines {
+                let d = [t[0] - f[0], t[1] - f[1]];
+                let len = (d[0] * d[0] + d[1] * d[1]).sqrt();
+                if len < 0.01 {
+                    continue;
+                }
+                // A line is a fill along x, turned to the segment (positive turns clockwise, GUI y down).
+                c.scope(&[hud_layout::PoseOp::Translate(f[0], f[1]), hud_layout::PoseOp::Rotate(d[1].atan2(d[0]))], None, &mut |c| {
+                    c.fill([-w / 2.0, -w / 2.0, len + w, *w], *argb)
+                })?;
+            }
+            for (p, argb) in &diamonds {
+                c.scope(&[hud_layout::PoseOp::Translate(p[0], p[1]), hud_layout::PoseOp::Rotate(std::f32::consts::FRAC_PI_4)], None, &mut |c| {
+                    c.fill([-4.5, -4.5, 9.0, 9.0], 0xFF00_0000)?;
+                    c.fill([-3.5, -3.5, 7.0, 7.0], *argb)
+                })?;
+            }
+            Ok(())
+        })
+    });
+}
+
+/// Where a page picture is drawn from.
+enum Pic {
+    /// The PNG itself, any resource (`GuiCanvas::texture`).
+    Texture(Identifier),
+    /// A GUI atlas sprite.
+    Sprite(String),
+}
+
+/// A page picture and its size. `src` is read as GuideME reads it (relative to the page, `/` from the guide's root,
+/// `ns:path` from that namespace's guide root). The PNG in `assets/<ns>/ae2guide/` is drawn straight from there, its
+/// size read from its header when the guides were loaded; else the GUI atlas's `<ns>:gui/ae2guide/<path>` or
+/// `<ns>:gui/guide/<path>` (the copy under `textures/gui/` that our upstream tools and older guides ship).
+fn image(host: &dyn ClientHost, guide: &Guide, page: &str, src: &str) -> Option<(Pic, [u32; 2])> {
     if src.is_empty() || src.contains("://") {
         return None;
     }
     let (ns, path) = match src.split_once(':') {
         Some((n, p)) => (n.to_owned(), p.trim_start_matches('/').to_owned()),
-        None => (ns.to_owned(), book::resolve(page, src)),
+        None => (guide.ns.clone(), book::resolve(page, src)),
     };
+    if let Some(size) = book::image_size(&ns, &path)
+        && let Ok(id) = Identifier::from_parts(&ns, &format!("ae2guide/{path}"))
+    {
+        return Some((Pic::Texture(id), size));
+    }
     let path = path.strip_suffix(".png").unwrap_or(&path).to_owned();
     for dir in ["gui/ae2guide/", "gui/guide/"] {
-        let name = format!("{ns}:{dir}{path}");
         let Ok(id) = Identifier::from_parts(&ns, &format!("{dir}{path}")) else { continue };
         if let Some(r) = host.gui_sprite(&id)
             && r.size[0] > 0
         {
-            return Some((name, r.size));
+            return Some((Pic::Sprite(format!("{ns}:{dir}{path}")), r.size));
         }
     }
     None
