@@ -23,7 +23,19 @@ Working copy: this folder (source of truth). Repo: Joeypc6/GuideME-Sunrise (publ
 ## Next
 
 - Build + unit tests on ba1f24e (`Z:\AE2Converter-build\pin-guideme.sh`, under the build lock).
-- In-game check of an AE2 page with annotations and a Tinkers page with pictures (user starts the game).
+- In-game check (main session's shared ba1f24e profile; .smod `Z:\AE2Converter-build\guideme-ba1f24e\guideme-0.1.2.smod`,
+  sha256 deccbe56…d26c). Test world: day, no time, peaceful, heal. Steps:
+  1. `/guideme ae2 example-setups/pipe-subnet.md`: the page opens on GuideME's own screen; its scene (import
+     storage pipe) draws with grey boxes around parts. Hover a box: its text shows as a tooltip. Drag the scene:
+     boxes stay on their blocks while it turns; scroll over it: they zoom with it. Screenshot.
+  2. `/guideme ae2 ae2-mechanics/channels.md` (65 annotations: boxes, lines, diamonds): scroll down to the
+     first scenes; lines and diamonds sit on the cables, and are cut at the scene's box when scrolled half out.
+  3. `/guideme tconstruct fantastic_foundry/blazing_blood/carry.md`: the picture `carry_blaze.png` shows (atlas
+     fallback, `textures/gui/guide/book/`), not `[ ]`. Also `.../piglin_bartering.md` (`bartering.png`).
+  4. W over an AE2 item in the inventory (ME Drive): the guide opens as an overlay; the navigation tree and page
+     are clipped to their panels (with_scissor); Backspace / W close as before.
+  5. `/guideme` alone opens the first guide's start page (executes_client path); `/guideme nosuchns` does nothing.
+  Pass: all five; then the main session asks the user for the release OK, and I send the UPLOAD REQUEST.
 - Ask for the release OK via the main session (`QUESTION GuideME | ... | options + recommendation`), never the
   user directly. With the OK: commit locally, then `UPLOAD REQUEST GuideME | push + tag v0.1.2 | Joeypc6/GuideME-Sunrise main | <notes file>`
   to the main session (nested sessions never push, tag, release or post; `cargo sunrise-mod release` pushes). Then
