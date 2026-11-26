@@ -13,6 +13,7 @@
 
 pub mod api;
 mod book;
+mod home;
 mod md;
 mod snbt;
 mod view;
@@ -48,7 +49,18 @@ fn open_key(host: &dyn ClientHost) -> String {
 
 #[mod_api::sunrise_mod]
 impl Hooks for Mod {
-    fn register(&self, r: &mut dyn Registrar, _cx: &RegistrationContext) {
+    fn register(&self, r: &mut dyn Registrar, cx: &RegistrationContext) {
+        // The installed packages' names and icons, for the home's gallery.
+        *home::PACKAGES.lock().unwrap_or_else(|e| e.into_inner()) = cx
+            .mods()
+            .iter()
+            .map(|p| home::Package {
+                id: p.id().to_owned(),
+                name: p.name().to_owned(),
+                namespaces: p.namespaces().map(str::to_owned).collect(),
+                icon: p.icon_path().map(str::to_owned),
+            })
+            .collect();
         r.register_key_mapping(
             KeyRegistration::new("open", "key.keyboard.w").label("key.guideme.open").context(KeyConflictContext::Gui),
         );
@@ -71,6 +83,11 @@ impl Hooks for Mod {
                 _ => None,
             };
             let (ns, page) = (arg("namespace"), arg("page"));
+            if ns.is_none() {
+                // `/guideme` alone: the home (every mod's guide).
+                view::with(|v| v.pending = Some((usize::MAX, String::new())));
+                return Some(1);
+            }
             let target = book::with_guides(|gs| {
                 gs.iter()
                     .enumerate()
@@ -108,7 +125,11 @@ impl Hooks for Mod {
             view::with(|v| {
                 v.close();
                 v.lang = view::language(host);
-                v.go(g, page);
+                if g == usize::MAX {
+                    v.go_home();
+                } else {
+                    v.go(g, page);
+                }
                 v.own_screen = true;
             });
         } else {
@@ -146,6 +167,11 @@ impl Hooks for Mod {
             return Flow::Continue;
         }
         let key = open_key(host);
+        if view::with(|v| v.open && v.home) && event.key != "key.keyboard.escape" {
+            // The home's search takes the keys (W included: it is typed, not a close).
+            view::home_key(event.key);
+            return Flow::Cancel;
+        }
         if view::with(|v| v.open) {
             match event.key {
                 "key.keyboard.escape" => view::with(|v| v.close()),
@@ -163,6 +189,21 @@ impl Hooks for Mod {
             view::with(|v| {
                 v.lang = view::language(host);
                 v.go(g, page);
+            });
+            return Flow::Cancel;
+        }
+        // W over an inventory with no item under the pointer: the home. Only on the inventory screens (no text field
+        // of the game's own takes W there; the anvil's does) and with the pointer over the window itself, so a mod's
+        // search box beside it keeps its W.
+        if event.key == key
+            && event.screen.id == "inventory"
+            && event.screen.menu != Some("minecraft:anvil")
+            && view::inside(event.screen.rect, event.screen.mouse)
+            && host.screen_hovered_stack().is_none()
+        {
+            view::with(|v| {
+                v.lang = view::language(host);
+                v.go_home();
             });
             return Flow::Cancel;
         }
@@ -200,6 +241,9 @@ impl Hooks for Mod {
     fn screen_char_typed_pre(&self, _host: &dyn ClientHost, event: &mut ScreenCharTypedPreEvent<'_>) -> Flow {
         if overlay_screen(event.screen.id) {
             return Flow::Continue;
+        }
+        if view::home_char(event.c) {
+            return Flow::Cancel;
         }
         if view::with(|v| v.open) { Flow::Cancel } else { Flow::Continue }
     }

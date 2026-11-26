@@ -8,5 +8,10 @@
   "guideme.commands.everyone": "Cualquiera puede usarlo",
   "guideme.commands.level": "Nivel de operador %s",
   "guideme.commands.title": "Comandos",
-  "guideme.no_guide": "No hay guía para %s"
+  "guideme.no_guide": "No hay guía para %s",
+  "guideme.home": "Inicio",
+  "guideme.home.title": "Guías",
+  "guideme.home.search": "Buscar mods por nombre...",
+  "guideme.home.empty": "Ninguna guía de mod coincide con «%s»",
+  "guideme.home.none": "Ningún mod instalado tiene guía"
 }

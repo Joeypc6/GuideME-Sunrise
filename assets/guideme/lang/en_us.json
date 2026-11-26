@@ -8,5 +8,10 @@
   "guideme.commands.everyone": "Everyone can run this",
   "guideme.commands.level": "Operator level %s",
   "guideme.commands.title": "Commands",
-  "guideme.no_guide": "No guide for %s"
+  "guideme.no_guide": "No guide for %s",
+  "guideme.home": "Home",
+  "guideme.home.title": "Guides",
+  "guideme.home.search": "Search mods by name...",
+  "guideme.home.empty": "No mod guides match \"%s\"",
+  "guideme.home.none": "No installed mod has a guide"
 }

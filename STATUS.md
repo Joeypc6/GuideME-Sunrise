@@ -24,6 +24,9 @@ Working copy: this folder (source of truth). Repo: Joeypc6/GuideME-Sunrise (publ
 
 - Build + unit tests on ba1f24e: done 2026-11-26 (11/11). Next builds: `bash Z:/AE2Converter-build/buildq/run.sh guideme
   Z:/AE2Converter-build/pin-guideme.sh` in the background (the queue appends the slot).
+- Home (main menu: search + gallery of every mod with a guide; `/guideme`, W over an empty inventory spot, Home
+  button): `guideme-0.1.2-home.smod`, sha256 af23ccb1354623adc3c778fc5d7b1ca53396163a2f28130a2e6556c2c7c11f8d (includes the auto-link fix); 15 unit tests;
+  TESTS.md steps 8-9. Not yet tried in game.
 - Round 2 (2026-11-26): the auto-link build deadlocked the game on opening a page (guide lookup re-locked GUIDES
   during the draw); fixed with `book::page_in` over the guides in hand. Fixed build `guideme-0.1.2-autolink2.smod`,
   sha256 5299e730afd353ee1e66ef6fbd76bb5c6bbbf6cc760c4ae18c2dded0fe0f2aa5, for round 3.

@@ -166,3 +166,44 @@ fn autolink_first_mention() {
     assert_eq!(s.iter().map(|s| s.text.as_str()).collect::<String>(), "Put a Basic Battery near the Battery Charger, then another Basic Battery.");
     assert!(matches!(&b[1], md::Block::Heading(_, h) if h.iter().all(|s| s.link.is_none())));
 }
+
+fn entry(name: &str, ns: &str, id: &str) -> crate::home::Entry {
+    crate::home::Entry { guide: 0, ns: ns.into(), id: id.into(), name: name.into(), icon: None, item: None }
+}
+
+#[test]
+fn home_filter() {
+    use crate::home::{filter, matches};
+    let all = vec![entry("Applied Energistics 2", "ae2", "ae2"), entry("Iron Furnaces", "ironfurnaces", "ironfurnaces"), entry("Powah!", "powah", "powah")];
+    assert_eq!(filter(&all, "").len(), 3);
+    assert_eq!(filter(&all, "   ").len(), 3);
+    assert!(matches(&all[1], "IRON"));
+    assert!(matches(&all[1], "iron fur"));
+    assert!(!matches(&all[1], "iron pow"));
+    assert!(matches(&all[0], "ae2"), "by id");
+    assert!(matches(&all[0], "energ"));
+    assert!(filter(&all, "zzz").is_empty());
+}
+
+#[test]
+fn home_grid_keys() {
+    use crate::home::{columns, step};
+    assert_eq!(columns(100.0, 76.0, 6.0), 1);
+    assert_eq!(columns(464.0, 76.0, 6.0), 5);
+    assert_eq!(step(0, 5, 7, "key.keyboard.down"), 5);
+    assert_eq!(step(3, 5, 7, "key.keyboard.down"), 6, "onto the shorter last row");
+    assert_eq!(step(6, 5, 7, "key.keyboard.down"), 6);
+    assert_eq!(step(6, 5, 7, "key.keyboard.up"), 1);
+    assert_eq!(step(0, 5, 7, "key.keyboard.left"), 0);
+    assert_eq!(step(6, 5, 7, "key.keyboard.right"), 6);
+    assert_eq!(step(9, 5, 7, "key.keyboard.home"), 0);
+    assert_eq!(step(0, 5, 0, "key.keyboard.down"), 0);
+}
+
+#[test]
+fn home_icon_resource() {
+    use crate::home::icon_resource;
+    assert_eq!(icon_resource("assets/ae2/icon.png").as_deref(), Some("ae2:icon.png"));
+    assert_eq!(icon_resource("./assets/powah/textures/logo.png").as_deref(), Some("powah:textures/logo.png"));
+    assert_eq!(icon_resource("icon.png"), None);
+}

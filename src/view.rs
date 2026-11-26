@@ -32,6 +32,10 @@ pub(crate) enum Target {
     Nav,
     /// A tooltip of its own (a fluid slot's name and amount).
     Tip(String),
+    /// The title bar's Home: back to the gallery of guides.
+    Home,
+    /// A gallery tile: that guide's start page.
+    Tile(usize),
 }
 
 #[derive(Default)]
@@ -61,6 +65,19 @@ pub(crate) struct View {
     pub lang: String,
     /// What the pointer is over this frame, its tooltip drawn after the locks are released.
     pub hover: Option<Target>,
+    /// The home (gallery of guides) is shown instead of a page.
+    pub home: bool,
+    /// The home's search, its selected tile, scroll (kept between opens) and layout from the last frame.
+    pub query: String,
+    pub sel: usize,
+    pub home_scroll: f32,
+    pub home_height: f32,
+    pub home_area: [f32; 4],
+    pub cols: usize,
+    /// The tiles the search keeps, by guide, from the last frame (keys act on them).
+    pub tiles: Vec<usize>,
+    /// Scroll the selected tile into view on the next frame (it moved by key).
+    pub reveal: bool,
 }
 
 static VIEW: Mutex<Option<View>> = Mutex::new(None);
@@ -80,6 +97,7 @@ impl View {
             self.history.push((self.guide, std::mem::take(&mut self.page)));
         }
         self.open = true;
+        self.home = false;
         self.guide = guide;
         self.page = page;
         self.scroll = 0.0;
@@ -93,8 +111,17 @@ impl View {
             self.scenes.clear();
         }
     }
+    /// Shows the gallery of guides (search and scroll kept).
+    pub(crate) fn go_home(&mut self) {
+        self.open = true;
+        self.home = true;
+        self.history.clear();
+        self.scenes.clear();
+        self.dragging = None;
+    }
     pub(crate) fn close(&mut self) {
         self.open = false;
+        self.home = false;
         self.own_screen = false;
         self.history.clear();
         self.dragging = None;
@@ -701,6 +728,10 @@ pub(crate) fn draw(host: &dyn ClientHost, draw: &mut dyn DrawContext, mouse: [f3
             v.lang = language(host);
         }
         with_guides(|guides| {
+            if v.home {
+                render_home(v, host, draw, guides, mouse, millis);
+                return;
+            }
             let Some(guide) = guides.get(v.guide) else {
                 v.open = false;
                 return;
@@ -772,7 +803,12 @@ fn render(v: &mut View, host: &dyn ClientHost, draw: &mut dyn DrawContext, guide
     let bw = draw.text_width(&back);
     let cr = [close[0] - cw - 10.0, y0 + 3.0, cw + 4.0, 11.0];
     let br = [cr[0] - bw - 10.0, y0 + 3.0, bw + 4.0, 11.0];
-    for (r, t, target, enabled) in [(cr, &contents, Target::Contents, true), (br, &back, Target::Back, !v.history.is_empty())] {
+    let home = tr(host, "guideme.home", "Home");
+    let hw = draw.text_width(&home);
+    let hr = [br[0] - hw - 10.0, y0 + 3.0, hw + 4.0, 11.0];
+    for (r, t, target, enabled) in
+        [(cr, &contents, Target::Contents, true), (br, &back, Target::Back, !v.history.is_empty()), (hr, &home, Target::Home, true)]
+    {
         let col = if !enabled { 0xFF50_5060 } else if inside(r, mouse) { 0xFFFF_FFFF } else { DIM };
         draw.text(t, [r[0] + 2.0, r[1] + 1.0], col, false);
         if enabled {
@@ -1252,6 +1288,8 @@ pub(crate) fn click(at: [f32; 2], button: i32) -> bool {
         }
         match v.target_at(at) {
             Some(Target::Close) => v.close(),
+            Some(Target::Home) => v.go_home(),
+            Some(Target::Tile(g)) => open_tile(v, g),
             Some(Target::Back) => v.back(),
             Some(Target::Contents) => {
                 let start = with_guides(|g| g.get(v.guide).map(|g| g.start.clone()));
@@ -1317,12 +1355,254 @@ pub(crate) fn scroll(at: [f32; 2], dy: f32) -> bool {
                     s.2 = (s.2 * if dy > 0.0 { 1.15 } else { 1.0 / 1.15 }).clamp(0.3, 5.0);
                 }
             }
+            _ if v.home => {
+                v.home_scroll = (v.home_scroll - dy * 24.0).clamp(0.0, (v.home_height - v.home_area[3]).max(0.0));
+            }
             _ if inside(v.nav, at) => {
                 v.nav_scroll = (v.nav_scroll - dy * 24.0).clamp(0.0, (v.nav_height - v.nav[3]).max(0.0));
             }
             _ => {
                 v.scroll = (v.scroll - dy * 24.0).clamp(0.0, (v.page_height - v.content[3]).max(0.0));
             }
+        }
+        true
+    })
+}
+
+/// Opens a gallery tile's guide at its start page.
+pub(crate) fn open_tile(v: &mut View, g: usize) {
+    if let Some(start) = with_guides(|gs| gs.get(g).map(|x| x.start.clone())) {
+        v.go(g, start);
+    }
+}
+
+/// The home's tiles: every guide (not the commands books), named and pictured by the package that installs it.
+fn home_entries(host: &dyn ClientHost, guides: &[Guide]) -> Vec<crate::home::Entry> {
+    let packages = crate::home::PACKAGES.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    let mut out: Vec<crate::home::Entry> = guides
+        .iter()
+        .enumerate()
+        .filter(|(_, g)| !g.commands && !g.pages.is_empty())
+        .map(|(gi, g)| {
+            let pkg = packages
+                .iter()
+                .find(|p| p.id == g.ns)
+                .or_else(|| packages.iter().find(|p| p.namespaces.iter().any(|n| *n == g.ns)));
+            let fallback = if g.title.contains('.') { g.ns.clone() } else { g.title.clone() };
+            let name = pkg.map(|p| p.name.clone()).filter(|n| !n.is_empty()).unwrap_or_else(|| tr(host, &g.title, &fallback));
+            crate::home::Entry {
+                guide: gi,
+                ns: g.ns.clone(),
+                id: pkg.map(|p| p.id.clone()).unwrap_or_else(|| g.ns.clone()),
+                name,
+                icon: pkg.and_then(|p| p.icon.as_deref()).and_then(crate::home::icon_resource),
+                item: g.pages.get(&g.start).and_then(|p| p.nav.icon.as_ref()).map(|i| book::item_id(&g.ns, i)),
+            }
+        })
+        .collect();
+    out.sort_by_key(|e| e.name.to_lowercase());
+    out
+}
+
+const TILE: [f32; 2] = [76.0, 58.0];
+const GAP: f32 = 6.0;
+
+/// Icons the game refused (no such resource): drawn as the fallback from then on, without asking every frame.
+static NO_ICON: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+/// A tile's picture in `r` (square): the package icon, else its guide's item, else its initial on a colour of its own.
+fn tile_icon(host: &dyn ClientHost, draw: &mut dyn DrawContext, e: &crate::home::Entry, r: [f32; 4]) {
+    if let Some(icon) = &e.icon
+        && !NO_ICON.lock().unwrap_or_else(|x| x.into_inner()).contains(icon)
+        && let Ok(id) = Identifier::parse(icon)
+    {
+        // Refused (`UnknownTexture`) when the package's icon is not a resource the game has.
+        let ok = draw.draw_gui(&mut |c| c.texture(&id, r, GuiBlitRegion::new([0.0, 0.0], [1, 1], [1, 1]), 0xFFFF_FFFF)).is_ok();
+        if ok {
+            return;
+        }
+        NO_ICON.lock().unwrap_or_else(|x| x.into_inner()).push(icon.clone());
+    }
+    if let Some(k) = e.item.as_ref().and_then(|i| ids(host).get(i)) {
+        draw.item(*k, [r[0], r[1]], r[2]);
+        return;
+    }
+    let hue = e.ns.bytes().fold(7u32, |h, b| h.wrapping_mul(31).wrapping_add(b as u32));
+    let col = 0xFF00_0000 | ((0x40 + (hue & 0x7F)) << 16) | ((0x40 + ((hue >> 8) & 0x7F)) << 8) | (0x40 + ((hue >> 16) & 0x7F));
+    draw.fill(r, col);
+    let letter: String = e.name.chars().next().map(|c| c.to_uppercase().collect()).unwrap_or_default();
+    let lw = draw.text_width(&letter);
+    draw.text(&letter, [r[0] + (r[2] - lw) / 2.0, r[1] + (r[3] - 8.0) / 2.0], 0xFFFF_FFFF, true);
+}
+
+/// `text` cut with an ellipsis to fit `width`.
+fn fit(draw: &mut dyn DrawContext, text: &str, width: f32) -> String {
+    if draw.text_width(text) <= width {
+        return text.to_owned();
+    }
+    let mut s: String = text.to_owned();
+    while !s.is_empty() && draw.text_width(&format!("{s}…")) > width {
+        s.pop();
+    }
+    format!("{}…", s.trim_end())
+}
+
+/// The home: a search field and a gallery of every mod with a guide.
+fn render_home(v: &mut View, host: &dyn ClientHost, draw: &mut dyn DrawContext, guides: &[Guide], mouse: [f32; 2], millis: u64) {
+    let [sw, sh] = draw.size();
+    let (w, h) = ((sw - 16.0).min(480.0), (sh - 16.0).min(320.0));
+    let (x0, y0) = (((sw - w) / 2.0).floor(), ((sh - h) / 2.0).floor());
+    v.rect = [x0, y0, w, h];
+    draw.fill([0.0, 0.0, sw, sh], 0xA000_0000);
+    draw.fill([x0 - 1.0, y0 - 1.0, w + 2.0, h + 2.0], EDGE);
+    draw.fill([x0, y0, w, h], BG);
+    draw.fill([x0, y0, w, h], BG);
+    draw.text(&tr(host, "guideme.home.title", "Guides"), [x0 + 6.0, y0 + 5.0], HEAD, true);
+    let close = [x0 + w - 14.0, y0 + 3.0, 11.0, 11.0];
+    draw.text("x", [close[0] + 3.0, close[1] + 1.0], if inside(close, mouse) { 0xFFFF_FFFF } else { DIM }, false);
+    v.targets.push((close, Target::Close));
+    draw.fill([x0, y0 + 16.0, w, 1.0], EDGE);
+    // The search field: always focused while the home shows; typing goes here.
+    let field = [x0 + 8.0, y0 + 22.0, w - 16.0, 14.0];
+    draw.fill([field[0] - 1.0, field[1] - 1.0, field[2] + 2.0, field[3] + 2.0], 0xFF80_88A8);
+    draw.fill(field, 0xFF10_1118);
+    let tx = field[0] + 4.0;
+    let room = field[2] - 12.0;
+    if v.query.is_empty() {
+        draw.text(&tr(host, "guideme.home.search", "Search mods by name..."), [tx, field[1] + 3.0], 0xFF60_6070, false);
+    }
+    // The end of a long query shows, the caret after it.
+    let mut shown = v.query.clone();
+    while !shown.is_empty() && draw.text_width(&shown) > room {
+        shown.remove(0);
+    }
+    draw.text(&shown, [tx, field[1] + 3.0], TEXT, false);
+    if millis / 500 % 2 == 0 {
+        let cx = tx + draw.text_width(&shown);
+        draw.fill([cx + 1.0, field[1] + 2.0, 1.0, 10.0], 0xFFE0_E0E0);
+    }
+    // The gallery.
+    let all = home_entries(host, guides);
+    let tiles = crate::home::filter(&all, &v.query);
+    v.tiles = tiles.iter().map(|e| e.guide).collect();
+    let area = [x0 + 8.0, y0 + 42.0, w - 16.0, h - 48.0];
+    v.home_area = area;
+    let cols = crate::home::columns(area[2] - 6.0, TILE[0], GAP);
+    v.cols = cols;
+    v.sel = v.sel.min(tiles.len().saturating_sub(1));
+    let rows = tiles.len().div_ceil(cols);
+    let row_h = TILE[1] + GAP;
+    v.home_height = rows as f32 * row_h;
+    if v.reveal && !tiles.is_empty() {
+        let top = (v.sel / cols) as f32 * row_h;
+        if top < v.home_scroll {
+            v.home_scroll = top;
+        } else if top + TILE[1] > v.home_scroll + area[3] {
+            v.home_scroll = top + TILE[1] - area[3];
+        }
+        v.reveal = false;
+    }
+    v.home_scroll = v.home_scroll.clamp(0.0, (v.home_height - area[3]).max(0.0));
+    if tiles.is_empty() {
+        let msg = if v.query.trim().is_empty() {
+            tr(host, "guideme.home.none", "No installed mod has a guide")
+        } else {
+            tr(host, "guideme.home.empty", "No mod guides match \"%s\"").replacen("%s", v.query.trim(), 1)
+        };
+        let msg = fit(draw, &msg, area[2] - 8.0);
+        let mw = draw.text_width(&msg);
+        draw.text(&msg, [area[0] + (area[2] - mw) / 2.0, area[1] + area[3] / 2.0 - 8.0], DIM, false);
+        return;
+    }
+    let grid_w = cols as f32 * (TILE[0] + GAP) - GAP;
+    let left = area[0] + ((area[2] - 6.0 - grid_w) / 2.0).max(0.0).floor();
+    let first = v.targets.len();
+    let over_area = inside(area, mouse);
+    let (sel, scroll) = (v.sel, v.home_scroll);
+    let mut hovered = None;
+    let mut placed: Vec<([f32; 4], Target)> = Vec::new();
+    let mut grid = |draw: &mut dyn DrawContext| {
+        for (i, e) in tiles.iter().enumerate() {
+            let (row, col) = (i / cols, i % cols);
+            let r = [left + col as f32 * (TILE[0] + GAP), area[1] + row as f32 * row_h - scroll, TILE[0], TILE[1]];
+            if r[1] + r[3] < area[1] || r[1] > area[1] + area[3] {
+                continue;
+            }
+            let over = over_area && inside(r, mouse);
+            if over {
+                hovered = Some(i);
+            }
+            let edge = if i == sel { 0xFFFF_E080 } else if over { 0xFFA0_A8C8 } else { EDGE };
+            draw.fill([r[0] - 1.0, r[1] - 1.0, r[2] + 2.0, r[3] + 2.0], edge);
+            draw.fill(r, if over { 0xFF30_3448 } else { NAV_BG });
+            tile_icon(host, draw, e, [r[0] + (r[2] - 32.0) / 2.0, r[1] + 5.0, 32.0, 32.0]);
+            let name = fit(draw, &e.name, r[2] - 6.0);
+            let nw = draw.text_width(&name);
+            draw.text(&name, [r[0] + (r[2] - nw) / 2.0, r[1] + 43.0], if over || i == sel { 0xFFFF_FFFF } else { TEXT }, false);
+            placed.push((r, Target::Tile(e.guide)));
+        }
+    };
+    if draw.with_scissor(area, &mut grid).is_err() {
+        grid(draw);
+    }
+    v.targets.extend(placed);
+    cut_targets(v, first, area);
+    // A pointer that moved picks the tile under it (Enter then opens it); one resting leaves the keys' choice alone.
+    static LAST_MOUSE: Mutex<[f32; 2]> = Mutex::new([f32::NAN, f32::NAN]);
+    let moved = std::mem::replace(&mut *LAST_MOUSE.lock().unwrap_or_else(|e| e.into_inner()), mouse) != mouse;
+    if let Some(i) = hovered
+        && moved
+    {
+        v.sel = i;
+    }
+    // A scroll bar when the tiles overflow.
+    if v.home_height > area[3] {
+        let bar_h = (area[3] * area[3] / v.home_height).max(12.0);
+        let bar_y = area[1] + (area[3] - bar_h) * v.home_scroll / (v.home_height - area[3]);
+        draw.fill([area[0] + area[2] - 3.0, area[1], 3.0, area[3]], 0x40FF_FFFF);
+        draw.fill([area[0] + area[2] - 3.0, bar_y, 3.0, bar_h], 0xC0FF_FFFF);
+    }
+}
+
+/// A key on the home: arrows move the selection, Enter opens it, Backspace edits the search. True when taken.
+pub(crate) fn home_key(key: &str) -> bool {
+    with(|v| {
+        if !(v.open && v.home) {
+            return false;
+        }
+        match key {
+            "key.keyboard.enter" | "key.keyboard.keypad.enter" => {
+                if let Some(&g) = v.tiles.get(v.sel) {
+                    open_tile(v, g);
+                }
+            }
+            "key.keyboard.backspace" => {
+                v.query.pop();
+                v.sel = 0;
+                v.home_scroll = 0.0;
+            }
+            k => {
+                let n = crate::home::step(v.sel, v.cols.max(1), v.tiles.len(), k);
+                if n != v.sel {
+                    v.sel = n;
+                    v.reveal = true;
+                }
+            }
+        }
+        true
+    })
+}
+
+/// A typed character on the home goes into the search.
+pub(crate) fn home_char(c: char) -> bool {
+    with(|v| {
+        if !(v.open && v.home) {
+            return false;
+        }
+        if !c.is_control() && v.query.chars().count() < 64 {
+            v.query.push(c);
+            v.sel = 0;
+            v.home_scroll = 0.0;
         }
         true
     })

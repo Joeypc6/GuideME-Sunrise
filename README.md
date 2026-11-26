@@ -46,10 +46,17 @@ Markdown and tags: headings, paragraphs, **bold**, *italic*, `code`, links to pa
 
 - **W** over an item in any container screen (a key mapping, `key.guideme.open`, rebindable in Controls) opens its
   page; W or Esc closes it, Backspace goes back. JEI for Sunrise opens it for W over its panel and its window.
-- `/guideme [namespace]` opens a guide's start page on the guide's own screen, over the world.
+- `/guideme <namespace> [page]` opens a guide's start page on the guide's own screen, over the world.
+- **Home** (the main menu): `/guideme` alone, W over an empty part of an inventory window, or the Home button on
+  any guide page. A search field at the top (focused: just type) filters the gallery live by mod name or id, every
+  word matching, any case; the gallery shows one tile per installed mod with a guide (the mod's icon from its
+  manifest's `icon` under `assets/`, else its guide's start-page item, else its initial on a colour of its own) and
+  its name. Click a tile or pick one with the arrows and press Enter; Backspace edits the search, Esc closes. The
+  tiles reflow to the window and GUI scale, scroll with the wheel (a bar shows when they overflow), and the
+  search and scroll are kept for the next open.
 - Navigation tree on the left (icons, indented by parent, scrolls), Back and Contents in the title bar, the page
   scrolls with the wheel; links and item icons open their pages; item tooltips are the game's.
-- The page and the tree are clipped to their panels (`DrawContext::push_clip`, GuideME's scissor): a line, a
+- The page and the tree are clipped to their panels (`DrawContext::with_scissor`, GuideME's scissor): a line, a
   picture, a recipe or a scene scrolled half out shows its half, and only the shown part takes clicks.
 - **Scenes** are drawn by Sunrise's `DrawContext::draw_scene` (real block models): **drag to turn** (yaw and pitch),
   **scroll over one to zoom**.

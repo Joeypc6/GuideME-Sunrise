@@ -8,5 +8,10 @@
   "guideme.commands.everyone": "Jeder kann ihn ausführen",
   "guideme.commands.level": "Operatorstufe %s",
   "guideme.commands.title": "Befehle",
-  "guideme.no_guide": "Kein Leitfaden für %s"
+  "guideme.no_guide": "Kein Leitfaden für %s",
+  "guideme.home": "Start",
+  "guideme.home.title": "Leitfäden",
+  "guideme.home.search": "Mods nach Namen suchen...",
+  "guideme.home.empty": "Keine Mod-Leitfäden passen zu „%s“",
+  "guideme.home.none": "Keine installierte Mod hat einen Leitfaden"
 }
