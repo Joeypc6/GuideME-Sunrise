@@ -134,6 +134,47 @@ fn ids(host: &dyn Host) -> &'static HashMap<String, ItemKey> {
     IDS.get_or_init(|| host.item_keys().into_iter().filter_map(|k| Some((k.id(host)?.to_owned(), k))).collect())
 }
 
+/// A page's blocks with its item mentions linked (`md::autolink`), made once per page and language: the
+/// search over every name is too slow for each frame.
+fn linked_blocks(host: &dyn ClientHost, key: (usize, &str, &str), make: impl FnOnce() -> Vec<Block>) -> Vec<Block> {
+    static CACHE: Mutex<Option<((usize, String, String), Vec<Block>)>> = Mutex::new(None);
+    let mut g = CACHE.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((k, b)) = g.as_ref()
+        && (k.0, k.1.as_str(), k.2.as_str()) == key
+    {
+        return b.clone();
+    }
+    let own: Vec<String> = book::with_guides(|gs| gs.get(key.0).and_then(|g| g.pages.get(key.1)).map(|p| p.items.clone()))
+        .unwrap_or_default();
+    let names = linkable(host, key.2);
+    let blocks = md::autolink(make(), &names, |id| {
+        !own.iter().any(|i| i == id || i.ends_with(&format!(":{id}"))) && book::page_of_item(id).is_some_and(|(gi, p)| (gi, p.as_str()) != (key.0, key.1))
+    });
+    *g = Some(((key.0, key.1.to_owned(), key.2.to_owned()), blocks.clone()));
+    blocks
+}
+
+/// The names (4 characters or more) of the items that have a guide page, in the game's language, longest first.
+fn linkable(host: &dyn ClientHost, lang: &str) -> Vec<(String, String)> {
+    static NAMES: Mutex<Option<(String, Vec<(String, String)>)>> = Mutex::new(None);
+    let mut g = NAMES.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((l, n)) = g.as_ref()
+        && l == lang
+    {
+        return n.clone();
+    }
+    let mut names: Vec<(String, String)> = ids(host)
+        .keys()
+        .filter(|id| book::page_of_item(id).is_some())
+        .map(|id| (item_name(host, id), id.clone()))
+        .filter(|(n, _)| n.chars().count() >= 4)
+        .collect();
+    names.sort_by(|a, b| b.0.len().cmp(&a.0.len()).then_with(|| a.0.cmp(&b.0)));
+    names.dedup_by(|a, b| a.0 == b.0);
+    *g = Some((lang.to_owned(), names.clone()));
+    names
+}
+
 /// An item's name in the game's language (its tooltip's first line).
 fn item_name(host: &dyn ClientHost, id: &str) -> String {
     static NAMES: Mutex<Option<HashMap<String, String>>> = Mutex::new(None);
@@ -804,7 +845,7 @@ fn render(v: &mut View, host: &dyn ClientHost, draw: &mut dyn DrawContext, guide
         return;
     };
     let body = if_mods(host, &page.body);
-    let blocks = md::blocks(&body, &guide.ns);
+    let blocks = linked_blocks(host, (v.guide, &v.page, &v.lang), || md::blocks(&body, &guide.ns));
     let (left, width) = (content[0], content[2]);
     let mut y = content[1] - v.scroll;
     let mut scene_n = 0;

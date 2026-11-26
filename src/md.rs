@@ -402,3 +402,63 @@ pub(crate) fn blocks(body: &str, ns: &str) -> Vec<Block> {
     flush(&mut para, &mut out);
     out
 }
+
+/// Links the item names in a page's text to their pages, as AE2's guide writes `<ItemLink>` by hand: every guide
+/// gets blue, clickable item mentions without marking them. `names` are (name, item id), longest first; `wanted`
+/// says whether an id gets a link (it has a page, and not this one). Headings, code, links and tables stay as they
+/// are; each item is linked once per page, at its first mention, like a wiki.
+pub(crate) fn autolink(blocks: Vec<Block>, names: &[(String, String)], wanted: impl Fn(&str) -> bool) -> Vec<Block> {
+    let mut done = std::collections::HashSet::new();
+    let mut link = |spans: Vec<Span>| -> Vec<Span> {
+        let mut out = Vec::new();
+        for s in spans {
+            if s.link.is_some() || s.code || s.text.starts_with('\u{1}') {
+                if let Some(Link::Item(id)) = &s.link {
+                    done.insert(id.clone());
+                }
+                out.push(s);
+                continue;
+            }
+            let t = s.text.clone();
+            let mut from = 0;
+            let mut i = 0;
+            while i < t.len() {
+                let boundary = i == 0 || !t[..i].chars().next_back().is_some_and(char::is_alphanumeric);
+                let hit = boundary
+                    .then(|| {
+                        names.iter().find(|(n, id)| {
+                            t[i..].starts_with(n.as_str())
+                                && !t[i + n.len()..].chars().next().is_some_and(char::is_alphanumeric)
+                                && !done.contains(id)
+                                && wanted(id)
+                        })
+                    })
+                    .flatten();
+                if let Some((n, id)) = hit {
+                    if from < i {
+                        out.push(Span { text: t[from..i].to_owned(), ..s.clone() });
+                    }
+                    out.push(Span { text: n.clone(), link: Some(Link::Item(id.clone())), ..s.clone() });
+                    done.insert(id.clone());
+                    i += n.len();
+                    from = i;
+                } else {
+                    i += t[i..].chars().next().map_or(1, char::len_utf8);
+                }
+            }
+            if from < t.len() {
+                out.push(Span { text: t[from..].to_owned(), ..s });
+            }
+        }
+        out
+    };
+    blocks
+        .into_iter()
+        .map(|b| match b {
+            Block::Para(s) => Block::Para(link(s)),
+            Block::Quote(s) => Block::Quote(link(s)),
+            Block::Item(d, n, s) => Block::Item(d, n, link(s)),
+            other => other,
+        })
+        .collect()
+}

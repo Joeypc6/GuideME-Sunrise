@@ -410,6 +410,12 @@ pub(crate) fn page_of_item(id: &str) -> Option<(usize, String)> {
                 }
             }
         }
-        None
+        // No page claims it (`item_ids`): the page of the item's own guide named after it (`battery.md`,
+        // `tools/pickaxe.md` for `powah:battery`, `tconstruct:pickaxe`), so guides without front matter link too.
+        let (ns, name) = id.split_once(':')?;
+        let (gi, g) = gs.iter().enumerate().find(|(_, g)| !g.commands && g.ns == ns)?;
+        let mut hits = g.pages.keys().filter(|p| p.rsplit('/').next().and_then(|f| f.strip_suffix(".md")) == Some(name));
+        let first = hits.next()?.clone();
+        hits.next().is_none().then_some((gi, first))
     })
 }

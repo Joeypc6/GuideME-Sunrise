@@ -154,3 +154,15 @@ fn png_header_size() {
     assert_eq!(book::png_size(&png), Some([300, 120]));
     assert_eq!(book::png_size(b"not a png at all, no header"), None);
 }
+
+#[test]
+fn autolink_first_mention() {
+    let b = md::blocks("Put a Basic Battery near the Battery Charger, then another Basic Battery.\n\n# Basic Battery\n\n`Basic Battery`", "powah");
+    let names = vec![("Battery Charger".to_owned(), "powah:charger".to_owned()), ("Basic Battery".to_owned(), "powah:battery".to_owned())];
+    let b = md::autolink(b, &names, |id| id != "powah:charger");
+    let md::Block::Para(s) = &b[0] else { panic!() };
+    let links: Vec<_> = s.iter().filter_map(|s| s.link.clone().map(|l| (s.text.clone(), l))).collect();
+    assert_eq!(links, vec![("Basic Battery".to_owned(), md::Link::Item("powah:battery".into()))]);
+    assert_eq!(s.iter().map(|s| s.text.as_str()).collect::<String>(), "Put a Basic Battery near the Battery Charger, then another Basic Battery.");
+    assert!(matches!(&b[1], md::Block::Heading(_, h) if h.iter().all(|s| s.link.is_none())));
+}
