@@ -65,7 +65,7 @@ impl Hooks for Mod {
 
     fn register_client_commands(&self, _host: &mut dyn ClientHost, event: &mut RegisterClientCommandsEvent<'_>) {
         // `/guideme [namespace] [page.md]`: that guide's page (a test's way in); an unknown page, the start page.
-        event.commands.push(Command::new("guideme [namespace:word] [page:text]").executes_client(|_host, call| {
+        event.commands.push(Command::new("guideme [namespace:word] [page:text]").executes_client(|host, call| {
             let arg = |n: &str| match call.argument(n) {
                 Some(CommandArgumentValue::String(s)) => Some(s.trim().to_owned()),
                 _ => None,
@@ -81,7 +81,13 @@ impl Hooks for Mod {
             if let Some(t) = target {
                 view::with(|v| v.pending = Some(t));
             }
-            found.then_some(1)
+            if !found {
+                // An unknown namespace: say so on the action bar, not as the command's failure ("An unexpected error").
+                let what = ns.as_deref().unwrap_or("?");
+                let msg = view::tr(host, "guideme.no_guide", "No guide for %s").replacen("%s", what, 1);
+                let _ = host.set_overlay_message(Text::literal(msg), false);
+            }
+            Some(i32::from(found))
         }));
     }
 

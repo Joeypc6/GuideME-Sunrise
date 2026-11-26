@@ -24,7 +24,7 @@ Working copy: this folder (source of truth). Repo: Joeypc6/GuideME-Sunrise (publ
 
 - Build + unit tests on ba1f24e: done 2026-11-26 (11/11). Next builds: `bash Z:/AE2Converter-build/buildq/run.sh guideme
   Z:/AE2Converter-build/pin-guideme.sh` in the background (the queue appends the slot).
-- In-game check (coordinator's shared ba1f24e profile; .smod `Z:\AE2Converter-build\guideme-ba1f24e\guideme-0.1.2.smod`,
+- In-game round 1 (old build): steps 1, 2, 4, 5 passed 2026-11-26. Round 2 build (auto-links + no-guide message): `guideme-0.1.2-autolink.smod`, sha256 028abdb49e2bf2a77bd2be7f283ae98abdd3ffc2000723f41acd6f6c3df3890f, copied to shared-test-mods as guideme-0.1.2.smod; steps in shared-test-mods/TESTS.md (6, 7 new). Old steps (.smod
   sha256 deccbe56…d26c). Test world: day, no time, peaceful, heal. Steps:
   1. `/guideme ae2 example-setups/pipe-subnet.md`: the page opens on GuideME's own screen; its scene (import
      storage pipe) draws with grey boxes around parts. Hover a box: its text shows as a tooltip. Drag the scene:

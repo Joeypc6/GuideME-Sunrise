@@ -7,5 +7,6 @@
   "guideme.lang_code": "es_es",
   "guideme.commands.everyone": "Cualquiera puede usarlo",
   "guideme.commands.level": "Nivel de operador %s",
-  "guideme.commands.title": "Comandos"
+  "guideme.commands.title": "Comandos",
+  "guideme.no_guide": "No hay guía para %s"
 }

@@ -7,5 +7,6 @@
   "guideme.lang_code": "de_de",
   "guideme.commands.everyone": "Jeder kann ihn ausführen",
   "guideme.commands.level": "Operatorstufe %s",
-  "guideme.commands.title": "Befehle"
+  "guideme.commands.title": "Befehle",
+  "guideme.no_guide": "Kein Leitfaden für %s"
 }

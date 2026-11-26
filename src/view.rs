@@ -195,7 +195,7 @@ fn item_name(host: &dyn ClientHost, id: &str) -> String {
     name
 }
 
-fn tr(host: &dyn ClientHost, key: &str, fallback: &str) -> String {
+pub(crate) fn tr(host: &dyn ClientHost, key: &str, fallback: &str) -> String {
     host.translate(key).unwrap_or_else(|| fallback.to_owned())
 }
 
