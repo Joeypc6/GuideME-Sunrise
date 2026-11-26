@@ -40,4 +40,4 @@ Working copy: this folder (source of truth). Repo: Joeypc6/GuideME-Sunrise (publ
 - Ask for the release OK via the coordinator (`QUESTION GuideME | ... | options + recommendation`), never the
   user directly. With the OK: commit locally, then `UPLOAD REQUEST GuideME | push + tag v0.1.2 | Joeypc6/GuideME-Sunrise main | <notes file>`
   to the coordinator (nested sessions never push, tag, release or post; `cargo sunrise-mod release` pushes). Then
-  follow the registry PR to merge. Builds need `BUILD APPROVED GuideME` from the coordinator first.
+  follow the registry PR to merge. Builds go through buildq (no messages).
