@@ -22,8 +22,9 @@ Working copy: this folder (source of truth). Repo: Joeypc6/GuideME-Sunrise (publ
 
 ## Next
 
-- Build + unit tests on ba1f24e (`Z:\AE2Converter-build\pin-guideme.sh`, under the build lock).
-- In-game check (main session's shared ba1f24e profile; .smod `Z:\AE2Converter-build\guideme-ba1f24e\guideme-0.1.2.smod`,
+- Build + unit tests on ba1f24e: done 2026-11-26 (11/11). Next builds: `bash Z:/AE2Converter-build/buildq/run.sh guideme
+  Z:/AE2Converter-build/pin-guideme.sh` in the background (the queue appends the slot).
+- In-game check (coordinator's shared ba1f24e profile; .smod `Z:\AE2Converter-build\guideme-ba1f24e\guideme-0.1.2.smod`,
   sha256 deccbe56…d26c). Test world: day, no time, peaceful, heal. Steps:
   1. `/guideme ae2 example-setups/pipe-subnet.md`: the page opens on GuideME's own screen; its scene (import
      storage pipe) draws with grey boxes around parts. Hover a box: its text shows as a tooltip. Drag the scene:
@@ -35,8 +36,8 @@ Working copy: this folder (source of truth). Repo: Joeypc6/GuideME-Sunrise (publ
   4. W over an AE2 item in the inventory (ME Drive): the guide opens as an overlay; the navigation tree and page
      are clipped to their panels (with_scissor); Backspace / W close as before.
   5. `/guideme` alone opens the first guide's start page (executes_client path); `/guideme nosuchns` does nothing.
-  Pass: all five; then the main session asks the user for the release OK, and I send the UPLOAD REQUEST.
-- Ask for the release OK via the main session (`QUESTION GuideME | ... | options + recommendation`), never the
+  Pass: all five; then the coordinator asks the user for the release OK, and I send the UPLOAD REQUEST.
+- Ask for the release OK via the coordinator (`QUESTION GuideME | ... | options + recommendation`), never the
   user directly. With the OK: commit locally, then `UPLOAD REQUEST GuideME | push + tag v0.1.2 | Joeypc6/GuideME-Sunrise main | <notes file>`
-  to the main session (nested sessions never push, tag, release or post; `cargo sunrise-mod release` pushes). Then
-  follow the registry PR to merge. Builds need `BUILD APPROVED GuideME` from the main session first.
+  to the coordinator (nested sessions never push, tag, release or post; `cargo sunrise-mod release` pushes). Then
+  follow the registry PR to merge. Builds need `BUILD APPROVED GuideME` from the coordinator first.
