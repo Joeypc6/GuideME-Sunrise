@@ -136,7 +136,7 @@ fn ids(host: &dyn Host) -> &'static HashMap<String, ItemKey> {
 
 /// A page's blocks with its item mentions linked (`md::autolink`), made once per page and language: the
 /// search over every name is too slow for each frame.
-fn linked_blocks(host: &dyn ClientHost, key: (usize, &str, &str), make: impl FnOnce() -> Vec<Block>) -> Vec<Block> {
+fn linked_blocks(host: &dyn ClientHost, gs: &[Guide], key: (usize, &str, &str), make: impl FnOnce() -> Vec<Block>) -> Vec<Block> {
     static CACHE: Mutex<Option<((usize, String, String), Vec<Block>)>> = Mutex::new(None);
     let mut g = CACHE.lock().unwrap_or_else(|e| e.into_inner());
     if let Some((k, b)) = g.as_ref()
@@ -144,18 +144,17 @@ fn linked_blocks(host: &dyn ClientHost, key: (usize, &str, &str), make: impl FnO
     {
         return b.clone();
     }
-    let own: Vec<String> = book::with_guides(|gs| gs.get(key.0).and_then(|g| g.pages.get(key.1)).map(|p| p.items.clone()))
-        .unwrap_or_default();
-    let names = linkable(host, key.2);
+    let own: Vec<String> = gs.get(key.0).and_then(|g| g.pages.get(key.1)).map(|p| p.items.clone()).unwrap_or_default();
+    let names = linkable(host, gs, key.2);
     let blocks = md::autolink(make(), &names, |id| {
-        !own.iter().any(|i| i == id || i.ends_with(&format!(":{id}"))) && book::page_of_item(id).is_some_and(|(gi, p)| (gi, p.as_str()) != (key.0, key.1))
+        !own.iter().any(|i| i == id || i.ends_with(&format!(":{id}"))) && book::page_in(gs, id).is_some_and(|(gi, p)| (gi, p.as_str()) != (key.0, key.1))
     });
     *g = Some(((key.0, key.1.to_owned(), key.2.to_owned()), blocks.clone()));
     blocks
 }
 
 /// The names (4 characters or more) of the items that have a guide page, in the game's language, longest first.
-fn linkable(host: &dyn ClientHost, lang: &str) -> Vec<(String, String)> {
+fn linkable(host: &dyn ClientHost, gs: &[Guide], lang: &str) -> Vec<(String, String)> {
     static NAMES: Mutex<Option<(String, Vec<(String, String)>)>> = Mutex::new(None);
     let mut g = NAMES.lock().unwrap_or_else(|e| e.into_inner());
     if let Some((l, n)) = g.as_ref()
@@ -165,7 +164,7 @@ fn linkable(host: &dyn ClientHost, lang: &str) -> Vec<(String, String)> {
     }
     let mut names: Vec<(String, String)> = ids(host)
         .keys()
-        .filter(|id| book::page_of_item(id).is_some())
+        .filter(|id| book::page_in(gs, id).is_some())
         .map(|id| (item_name(host, id), id.clone()))
         .filter(|(n, _)| n.chars().count() >= 4)
         .collect();
@@ -706,7 +705,7 @@ pub(crate) fn draw(host: &dyn ClientHost, draw: &mut dyn DrawContext, mouse: [f3
                 v.open = false;
                 return;
             };
-            render(v, host, draw, guide, mouse, millis);
+            render(v, host, draw, guides, guide, mouse, millis);
         });
         v.hover.take()
     });
@@ -749,7 +748,7 @@ pub(crate) fn open_or_busy() -> bool {
     }
 }
 
-fn render(v: &mut View, host: &dyn ClientHost, draw: &mut dyn DrawContext, guide: &Guide, mouse: [f32; 2], millis: u64) {
+fn render(v: &mut View, host: &dyn ClientHost, draw: &mut dyn DrawContext, guides: &[Guide], guide: &Guide, mouse: [f32; 2], millis: u64) {
     let [sw, sh] = draw.size();
     let (w, h) = ((sw - 16.0).min(480.0), (sh - 16.0).min(320.0));
     let (x0, y0) = (((sw - w) / 2.0).floor(), ((sh - h) / 2.0).floor());
@@ -845,7 +844,7 @@ fn render(v: &mut View, host: &dyn ClientHost, draw: &mut dyn DrawContext, guide
         return;
     };
     let body = if_mods(host, &page.body);
-    let blocks = linked_blocks(host, (v.guide, &v.page, &v.lang), || md::blocks(&body, &guide.ns));
+    let blocks = linked_blocks(host, guides, (v.guide, &v.page, &v.lang), || md::blocks(&body, &guide.ns));
     let (left, width) = (content[0], content[2]);
     let mut y = content[1] - v.scroll;
     let mut scene_n = 0;

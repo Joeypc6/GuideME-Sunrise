@@ -402,7 +402,13 @@ pub(crate) fn item_id(ns: &str, id: &str) -> String {
 
 /// The guide and page for an item, if a guide has one.
 pub(crate) fn page_of_item(id: &str) -> Option<(usize, String)> {
-    with_guides(|gs| {
+    with_guides(|gs| page_in(gs, id))
+}
+
+/// `page_of_item` over guides already in hand: while a page is drawn the guides lock is held, and taking it again
+/// would hang the game.
+pub(crate) fn page_in(gs: &[Guide], id: &str) -> Option<(usize, String)> {
+    {
         for (gi, g) in gs.iter().enumerate().filter(|(_, g)| !g.commands) {
             for (path, p) in &g.pages {
                 if p.items.iter().any(|i| item_id(&g.ns, i) == id) {
@@ -417,5 +423,5 @@ pub(crate) fn page_of_item(id: &str) -> Option<(usize, String)> {
         let mut hits = g.pages.keys().filter(|p| p.rsplit('/').next().and_then(|f| f.strip_suffix(".md")) == Some(name));
         let first = hits.next()?.clone();
         hits.next().is_none().then_some((gi, first))
-    })
+    }
 }
