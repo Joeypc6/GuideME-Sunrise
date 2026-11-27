@@ -53,3 +53,4 @@ Working copy: this folder (source of truth). Repo: Joeypc6/GuideME-Sunrise (publ
 - fd7f09a: inline pictures ![alt](src) draw in the line. Build guideme-0.1.2-inlineimg.smod sha256 f3cd03215fca2d190a5cf78482c62e85f1307026c7d64dcb6a7151bb76e0cc3b, in shared-test-mods for the next game build. Release waits on the user.
 
 - 2026-11-27 evening: own profile guideme-test (socket game-control-guideme.json, build via Z:/AE2Converter-build/guideme-native.sh). Front-block pick, U, scene +/-/reset and right-drag pan PASS there. Outline clip fix built after the test (not seen in game).
+- Search (d108db9) and the mod-name fix PASS on guideme-test (with AE2 7cba74b loaded); outline one pixel and cut to the scene box PASS. Build guideme-0.1.2-search.smod sha256 49a9aed1....
