@@ -59,7 +59,11 @@ Markdown and tags: headings, paragraphs, **bold**, *italic*, `code`, links to pa
 - The page and the tree are clipped to their panels (`DrawContext::with_scissor`, GuideME's scissor): a line, a
   picture, a recipe or a scene scrolled half out shows its half, and only the shown part takes clicks.
 - **Scenes** are drawn by Sunrise's `DrawContext::draw_scene` (real block models): **drag to turn** (yaw and pitch),
-  **scroll over one to zoom**.
+  **right-drag to move**, **scroll over one to zoom**, and the corner buttons zoom in, zoom out and reset the view
+  (the hint sits under the box). Hovering a block outlines it and shows its tooltip; a click opens its page.
+- **R / U** over an item in a guide: JEI's recipes or uses for it (JEI takes the request, `api::take_recipe_request`).
+- **Search** (title bar): every guide's pages by their words, titles first, each with its mod and the text around
+  the match. Type, arrows and Enter or click; Home and Esc as on the main menu.
 - Item tooltips get "Press W for the guide" on items with a page.
 
 ## Rust API (optional): `guideme::api`
