@@ -1458,8 +1458,17 @@ fn home_entries(host: &dyn ClientHost, guides: &[Guide]) -> Vec<crate::home::Ent
                 ns: g.ns.clone(),
                 id: pkg.map(|p| p.id.clone()).unwrap_or_else(|| g.ns.clone()),
                 name,
-                icon: pkg.and_then(|p| p.icon.as_deref()).and_then(crate::home::icon_resource),
-                item: g.pages.get(&g.start).and_then(|p| p.nav.icon.as_ref()).map(|i| book::item_id(&g.ns, i)),
+                icon: pkg.and_then(|p| p.icon.as_deref()).and_then(crate::home::icon_resource).or_else(|| Some(format!("{}:icon.png", g.ns))),
+                item: g
+                    .pages
+                    .get(&g.start)
+                    .and_then(|p| p.nav.icon.as_ref())
+                    .or_else(|| {
+                        let mut keys: Vec<&String> = g.pages.keys().collect();
+                        keys.sort();
+                        keys.iter().find_map(|k| g.pages[*k].nav.icon.as_ref().or(g.pages[*k].items.first()))
+                    })
+                    .map(|i| book::item_id(&g.ns, i)),
             }
         })
         .collect();
@@ -1467,7 +1476,7 @@ fn home_entries(host: &dyn ClientHost, guides: &[Guide]) -> Vec<crate::home::Ent
     out
 }
 
-const TILE: [f32; 2] = [76.0, 58.0];
+const TILE: [f32; 2] = [76.0, 70.0];
 const GAP: f32 = 6.0;
 
 /// Icons the game refused (no such resource): drawn as the fallback from then on, without asking every frame.
@@ -1496,6 +1505,21 @@ fn tile_icon(host: &dyn ClientHost, draw: &mut dyn DrawContext, e: &crate::home:
     let letter: String = e.name.chars().next().map(|c| c.to_uppercase().collect()).unwrap_or_default();
     let lw = draw.text_width(&letter);
     draw.text(&letter, [r[0] + (r[2] - lw) / 2.0, r[1] + (r[3] - 8.0) / 2.0], 0xFFFF_FFFF, true);
+}
+
+/// `text` broken into lines of `width` at spaces.
+fn wrap(draw: &mut dyn DrawContext, text: &str, width: f32) -> Vec<String> {
+    let mut lines: Vec<String> = Vec::new();
+    for word in text.split_whitespace() {
+        match lines.last_mut() {
+            Some(l) if draw.text_width(&format!("{l} {word}")) <= width => {
+                l.push(' ');
+                l.push_str(word);
+            }
+            _ => lines.push(word.to_owned()),
+        }
+    }
+    lines
 }
 
 /// `text` cut with an ellipsis to fit `width`.
@@ -1599,9 +1623,13 @@ fn render_home(v: &mut View, host: &dyn ClientHost, draw: &mut dyn DrawContext, 
             draw.fill([r[0] - 1.0, r[1] - 1.0, r[2] + 2.0, r[3] + 2.0], edge);
             draw.fill(r, if over { 0xFF30_3448 } else { NAV_BG });
             tile_icon(host, draw, e, [r[0] + (r[2] - 32.0) / 2.0, r[1] + 5.0, 32.0, 32.0]);
-            let name = fit(draw, &e.name, r[2] - 6.0);
-            let nw = draw.text_width(&name);
-            draw.text(&name, [r[0] + (r[2] - nw) / 2.0, r[1] + 43.0], if over || i == sel { 0xFFFF_FFFF } else { TEXT }, false);
+            // The full name, wrapped by words over up to three lines (a single word too long for a line is cut).
+            let col = if over || i == sel { 0xFFFF_FFFF } else { TEXT };
+            for (li, line) in wrap(draw, &e.name, r[2] - 6.0).iter().take(3).enumerate() {
+                let line = fit(draw, line, r[2] - 4.0);
+                let nw = draw.text_width(&line);
+                draw.text(&line, [r[0] + (r[2] - nw) / 2.0, r[1] + 40.0 + li as f32 * 9.0], col, false);
+            }
             placed.push((r, Target::Tile(e.guide)));
         }
     };
