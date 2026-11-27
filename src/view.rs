@@ -37,6 +37,8 @@ pub(crate) enum Target {
     Tip(String),
     /// The title bar's Home: back to the gallery of guides.
     Home,
+    /// The title bar's Search: every guide's pages by their words.
+    Search,
     /// A gallery tile: that guide's start page.
     Tile(usize),
 }
@@ -88,6 +90,10 @@ pub(crate) struct View {
     pub tiles: Vec<usize>,
     /// Scroll the selected tile into view on the next frame (it moved by key).
     pub reveal: bool,
+    /// The search (shown in the home's place), its words and the pages found from the last frame.
+    pub searching: bool,
+    pub squery: String,
+    pub hits: Vec<(usize, String)>,
 }
 
 static VIEW: Mutex<Option<View>> = Mutex::new(None);
@@ -108,6 +114,7 @@ impl View {
         }
         self.open = true;
         self.home = false;
+        self.searching = false;
         self.guide = guide;
         self.page = page;
         self.scroll = 0.0;
@@ -127,6 +134,7 @@ impl View {
     pub(crate) fn go_home(&mut self) {
         self.open = true;
         self.home = true;
+        self.searching = false;
         self.history.clear();
         self.scenes.clear();
         self.pans.clear();
@@ -784,6 +792,10 @@ pub(crate) fn draw(host: &dyn ClientHost, draw: &mut dyn DrawContext, mouse: [f3
             v.lang = language(host);
         }
         with_guides(|guides| {
+            if v.home && v.searching {
+                render_search(v, host, draw, guides, mouse, millis);
+                return;
+            }
             if v.home {
                 render_home(v, host, draw, guides, mouse, millis);
                 return;
@@ -860,9 +872,15 @@ fn render(v: &mut View, host: &dyn ClientHost, draw: &mut dyn DrawContext, guide
     let home = tr(host, "guideme.home", "Home");
     let hw = draw.text_width(&home);
     let hr = [br[0] - hw - 10.0, y0 + 3.0, hw + 4.0, 11.0];
-    for (r, t, target, enabled) in
-        [(cr, &contents, Target::Contents, true), (br, &back, Target::Back, !v.history.is_empty()), (hr, &home, Target::Home, true)]
-    {
+    let find = tr(host, "guideme.search", "Search");
+    let fw = draw.text_width(&find);
+    let fr = [hr[0] - fw - 10.0, y0 + 3.0, fw + 4.0, 11.0];
+    for (r, t, target, enabled) in [
+        (cr, &contents, Target::Contents, true),
+        (br, &back, Target::Back, !v.history.is_empty()),
+        (hr, &home, Target::Home, true),
+        (fr, &find, Target::Search, true),
+    ] {
         let col = if !enabled { 0xFF50_5060 } else if inside(r, mouse) { 0xFFFF_FFFF } else { DIM };
         draw.text(t, [r[0] + 2.0, r[1] + 1.0], col, false);
         if enabled {
@@ -1379,6 +1397,12 @@ pub(crate) fn click(at: [f32; 2], button: i32) -> bool {
         match v.target_at(at) {
             Some(Target::Close) => v.close(),
             Some(Target::Home) => v.go_home(),
+            Some(Target::Search) => {
+                v.go_home();
+                v.searching = true;
+                v.sel = 0;
+                v.home_scroll = 0.0;
+            }
             Some(Target::Tile(g)) => open_tile(v, g),
             Some(Target::Back) => v.back(),
             Some(Target::Contents) => {
@@ -1712,6 +1736,16 @@ pub(crate) fn home_key(key: &str) -> bool {
             return false;
         }
         match key {
+            "key.keyboard.enter" | "key.keyboard.keypad.enter" if v.searching => {
+                if let Some((g, p)) = v.hits.get(v.sel).cloned() {
+                    v.go(g, p);
+                }
+            }
+            "key.keyboard.backspace" if v.searching => {
+                v.squery.pop();
+                v.sel = 0;
+                v.home_scroll = 0.0;
+            }
             "key.keyboard.enter" | "key.keyboard.keypad.enter" => {
                 if let Some(&g) = v.tiles.get(v.sel) {
                     open_tile(v, g);
@@ -1740,8 +1774,9 @@ pub(crate) fn home_char(c: char) -> bool {
         if !(v.open && v.home) {
             return false;
         }
-        if !c.is_control() && v.query.chars().count() < 64 {
-            v.query.push(c);
+        let q = if v.searching { &mut v.squery } else { &mut v.query };
+        if !c.is_control() && q.chars().count() < 64 {
+            q.push(c);
             v.sel = 0;
             v.home_scroll = 0.0;
         }
@@ -1793,4 +1828,132 @@ pub(crate) fn in_hull(pts: &[[f32; 2]], q: [f32; 2]) -> bool {
         hull.pop();
     }
     hull.len() >= 3 && (0..hull.len()).all(|i| cross(hull[i], hull[(i + 1) % hull.len()], q) >= 0.0)
+}
+
+/// The search: a field and the pages whose words match, each its title, its guide and the text around the match.
+fn render_search(v: &mut View, host: &dyn ClientHost, draw: &mut dyn DrawContext, guides: &[Guide], mouse: [f32; 2], millis: u64) {
+    let [sw, sh] = draw.size();
+    let (w, h) = ((sw - 16.0).min(480.0), (sh - 16.0).min(320.0));
+    let (x0, y0) = (((sw - w) / 2.0).floor(), ((sh - h) / 2.0).floor());
+    v.rect = [x0, y0, w, h];
+    draw.fill([0.0, 0.0, sw, sh], 0xA000_0000);
+    draw.fill([x0 - 1.0, y0 - 1.0, w + 2.0, h + 2.0], EDGE);
+    draw.fill([x0, y0, w, h], BG);
+    draw.text(&tr(host, "guideme.search.title", "Search the guides"), [x0 + 6.0, y0 + 5.0], HEAD, true);
+    let close = [x0 + w - 14.0, y0 + 3.0, 11.0, 11.0];
+    draw.text("x", [close[0] + 3.0, close[1] + 1.0], if inside(close, mouse) { 0xFFFF_FFFF } else { DIM }, false);
+    v.targets.push((close, Target::Close));
+    let home = tr(host, "guideme.home", "Home");
+    let hw = draw.text_width(&home);
+    let hr = [close[0] - hw - 10.0, y0 + 3.0, hw + 4.0, 11.0];
+    draw.text(&home, [hr[0] + 2.0, hr[1] + 1.0], if inside(hr, mouse) { 0xFFFF_FFFF } else { DIM }, false);
+    v.targets.push((hr, Target::Home));
+    draw.fill([x0, y0 + 16.0, w, 1.0], EDGE);
+    let field = [x0 + 8.0, y0 + 22.0, w - 16.0, 14.0];
+    draw.fill([field[0] - 1.0, field[1] - 1.0, field[2] + 2.0, field[3] + 2.0], 0xFF80_88A8);
+    draw.fill(field, 0xFF10_1118);
+    let tx = field[0] + 4.0;
+    if v.squery.is_empty() {
+        draw.text(&tr(host, "guideme.search.hint", "Search every guide's pages..."), [tx, field[1] + 3.0], 0xFF60_6070, false);
+    }
+    let mut shown = v.squery.clone();
+    while !shown.is_empty() && draw.text_width(&shown) > field[2] - 12.0 {
+        shown.remove(0);
+    }
+    draw.text(&shown, [tx, field[1] + 3.0], TEXT, false);
+    if millis / 500 % 2 == 0 {
+        let cx = tx + draw.text_width(&shown);
+        draw.fill([cx + 1.0, field[1] + 2.0, 1.0, 10.0], 0xFFE0_E0E0);
+    }
+    let lang = v.lang.clone();
+    let allowed = |g: &Guide, path: &str| g.page(path, &lang).is_some_and(|p| p.requires.iter().all(|i| ids(host).contains_key(i.as_str())));
+    let hits = crate::search::search(guides, &lang, &v.squery, 200, &allowed);
+    v.hits = hits.iter().map(|h| (h.guide, h.page.clone())).collect();
+    v.tiles = (0..hits.len()).collect();
+    v.cols = 1;
+    let area = [x0 + 8.0, y0 + 42.0, w - 16.0, h - 48.0];
+    v.home_area = area;
+    v.sel = v.sel.min(hits.len().saturating_sub(1));
+    const ROW: f32 = 24.0;
+    v.home_height = hits.len() as f32 * ROW;
+    if v.reveal && !hits.is_empty() {
+        let top = v.sel as f32 * ROW;
+        if top < v.home_scroll {
+            v.home_scroll = top;
+        } else if top + ROW > v.home_scroll + area[3] {
+            v.home_scroll = top + ROW - area[3];
+        }
+        v.reveal = false;
+    }
+    v.home_scroll = v.home_scroll.clamp(0.0, (v.home_height - area[3]).max(0.0));
+    if hits.is_empty() {
+        let msg = if v.squery.trim().is_empty() {
+            tr(host, "guideme.search.start", "Type to search")
+        } else {
+            tr(host, "guideme.search.none", "No page matches \"%s\"").replacen("%s", v.squery.trim(), 1)
+        };
+        let msg = fit(draw, &msg, area[2] - 8.0);
+        let mw = draw.text_width(&msg);
+        draw.text(&msg, [area[0] + (area[2] - mw) / 2.0, area[1] + area[3] / 2.0 - 8.0], DIM, false);
+        return;
+    }
+    let first = v.targets.len();
+    let (sel, scroll, over_area) = (v.sel, v.home_scroll, inside(area, mouse));
+    let lang = v.lang.clone();
+    let mut placed: Vec<([f32; 4], Target)> = Vec::new();
+    let mut hovered = None;
+    let mut list = |draw: &mut dyn DrawContext| {
+        for (i, hit) in hits.iter().enumerate() {
+            let r = [area[0], area[1] + i as f32 * ROW - scroll, area[2] - 6.0, ROW - 2.0];
+            if r[1] + r[3] < area[1] || r[1] > area[1] + area[3] {
+                continue;
+            }
+            let over = over_area && inside(r, mouse);
+            if over {
+                hovered = Some(i);
+            }
+            draw.fill(r, if i == sel { 0x6050_70C0 } else if over { 0x3080_80A0 } else { NAV_BG });
+            let Some(g) = guides.get(hit.guide) else { continue };
+            let mut x = r[0] + 3.0;
+            if let Some(icon) = g.page(&hit.page, &lang).and_then(|p| p.nav.icon.as_ref()).and_then(|i| ids(host).get(&book::item_id(&g.ns, i))) {
+                draw.item(*icon, [x, r[1] + 2.0], 9.0);
+                x += 11.0;
+            }
+            let gname = guide_name(host, g);
+            let gw = draw.text_width(&gname).min(r[2] / 3.0);
+            let gname = fit(draw, &gname, gw + 1.0);
+            let gx = r[0] + r[2] - draw.text_width(&gname) - 3.0;
+            draw.text(&gname, [gx, r[1] + 2.0], DIM, false);
+            let title = fit(draw, &hit.title, (gx - 6.0 - x).max(10.0));
+            draw.text(&title, [x, r[1] + 2.0], 0xFFFF_FFFF, false);
+            let snip = fit(draw, &hit.snippet, r[2] - 6.0);
+            draw.text(&snip, [r[0] + 3.0, r[1] + 12.0], DIM, false);
+            placed.push((r, Target::Page(hit.guide, hit.page.clone())));
+        }
+    };
+    if draw.with_scissor(area, &mut list).is_err() {
+        list(draw);
+    }
+    v.targets.extend(placed);
+    cut_targets(v, first, area);
+    if let Some(i) = hovered {
+        v.sel = i;
+    }
+    if v.home_height > area[3] {
+        let bar_h = (area[3] * area[3] / v.home_height).max(12.0);
+        let bar_y = area[1] + (area[3] - bar_h) * v.home_scroll / (v.home_height - area[3]);
+        draw.fill([area[0] + area[2] - 3.0, area[1], 3.0, area[3]], 0x40FF_FFFF);
+        draw.fill([area[0] + area[2] - 3.0, bar_y, 3.0, bar_h], 0xC0FF_FFFF);
+    }
+}
+
+/// A guide's name as the home shows it: the installing package's name, else its own title, else its namespace.
+fn guide_name(host: &dyn ClientHost, g: &Guide) -> String {
+    let packages = crate::home::PACKAGES.lock().unwrap_or_else(|e| e.into_inner());
+    let pkg = packages.iter().find(|p| p.id == g.ns).or_else(|| packages.iter().find(|p| p.namespaces.iter().any(|n| *n == g.ns)));
+    if let Some(n) = pkg.map(|p| p.name.clone()).filter(|n| !n.is_empty()) {
+        return n;
+    }
+    let fallback = if g.title.contains('.') { g.ns.clone() } else { g.title.clone() };
+    tr(host, &g.title, &fallback)
 }

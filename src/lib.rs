@@ -14,6 +14,7 @@
 pub mod api;
 mod book;
 mod home;
+mod search;
 mod md;
 mod snbt;
 mod view;

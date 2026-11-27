@@ -224,3 +224,12 @@ fn scene_pick_hull() {
     assert!(in_hull(&sq, [5.0, 2.0]));
     assert!(!in_hull(&sq, [11.0, 5.0]));
 }
+
+#[test]
+fn search_plain_and_snippet() {
+    use crate::search::{plain, snippet};
+    let p = plain("# Title\n\nUse the <ItemLink id=\"drive\" /> with [a cell](cells.md) and **power**.");
+    assert_eq!(p, "Title Use the with a cell and power .");
+    let low = p.to_lowercase();
+    assert!(snippet(&p, &low, "cell").contains("a cell"));
+}

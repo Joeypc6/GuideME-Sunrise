@@ -13,5 +13,10 @@
   "guideme.home.title": "Guías",
   "guideme.home.search": "Buscar mods por nombre...",
   "guideme.home.empty": "Ninguna guía de mod coincide con «%s»",
-  "guideme.home.none": "Ningún mod instalado tiene guía"
+  "guideme.home.none": "Ningún mod instalado tiene guía",
+  "guideme.search": "Buscar",
+  "guideme.search.title": "Buscar en las guías",
+  "guideme.search.hint": "Buscar en todas las páginas...",
+  "guideme.search.start": "Escribe para buscar",
+  "guideme.search.none": "Ninguna página coincide con «%s»"
 }

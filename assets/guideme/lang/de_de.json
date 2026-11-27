@@ -13,5 +13,10 @@
   "guideme.home.title": "Leitfäden",
   "guideme.home.search": "Mods nach Namen suchen...",
   "guideme.home.empty": "Keine Mod-Leitfäden passen zu „%s“",
-  "guideme.home.none": "Keine installierte Mod hat einen Leitfaden"
+  "guideme.home.none": "Keine installierte Mod hat einen Leitfaden",
+  "guideme.search": "Suche",
+  "guideme.search.title": "Handbücher durchsuchen",
+  "guideme.search.hint": "Alle Seiten aller Handbücher durchsuchen...",
+  "guideme.search.start": "Zum Suchen tippen",
+  "guideme.search.none": "Keine Seite passt zu „%s“"
 }
