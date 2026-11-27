@@ -47,3 +47,7 @@ Working copy: this folder (source of truth). Repo: Joeypc6/GuideME-Sunrise (publ
   user directly. With the OK: commit locally, then `UPLOAD REQUEST GuideME | push + tag v0.1.2 | Joeypc6/GuideME-Sunrise main | <notes file>`
   to the coordinator (nested sessions never push, tag, release or post; `cargo sunrise-mod release` pushes). Then
   follow the registry PR to merge. Builds go through buildq (no messages).
+
+## 2026-11-27
+- Round (af23ccb1): no deadlock, No-guide message, Home, search, Enter, HNN auto-links pass; W-to-Home not visually confirmed (shared-game collision).
+- fd7f09a: inline pictures ![alt](src) draw in the line. Build guideme-0.1.2-inlineimg.smod sha256 f3cd03215fca2d190a5cf78482c62e85f1307026c7d64dcb6a7151bb76e0cc3b, in shared-test-mods for the next game build. Release waits on the user.
