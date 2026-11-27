@@ -29,6 +29,9 @@ pub(crate) enum Target {
     Contents,
     Close,
     Scene(usize),
+    /// A scene's corner buttons: zoom in (true) or out, and back to its first view.
+    SceneZoom(usize, bool),
+    SceneReset(usize),
     Nav,
     /// A tooltip of its own (a fluid slot's name and amount).
     Tip(String),
@@ -51,6 +54,11 @@ pub(crate) struct View {
     /// Each scene's turn and zoom on this page, by its order: (yaw, pitch, zoom).
     pub scenes: HashMap<usize, (f32, f32, f32)>,
     pub dragging: Option<usize>,
+    /// The scene being dragged turns (left button) or moves (right button, GuideME's translate).
+    pub panning: bool,
+    /// Each scene's move, in blocks, and its scale (GUI pixels per block) from the last frame.
+    pub pans: HashMap<usize, [f32; 3]>,
+    pub scene_scale: HashMap<usize, f32>,
     pub targets: Vec<([f32; 4], Target)>,
     /// This frame's scene annotations with text: where each was drawn and its tooltip.
     pub tips: Vec<Tip>,
@@ -104,6 +112,7 @@ impl View {
         self.page = page;
         self.scroll = 0.0;
         self.scenes.clear();
+        self.pans.clear();
     }
     pub(crate) fn back(&mut self) {
         if let Some((g, p)) = self.history.pop() {
@@ -111,6 +120,7 @@ impl View {
             self.page = p;
             self.scroll = 0.0;
             self.scenes.clear();
+            self.pans.clear();
         }
     }
     /// Shows the gallery of guides (search and scroll kept).
@@ -119,6 +129,7 @@ impl View {
         self.home = true;
         self.history.clear();
         self.scenes.clear();
+        self.pans.clear();
         self.dragging = None;
     }
     pub(crate) fn close(&mut self) {
@@ -1071,7 +1082,8 @@ fn render(v: &mut View, host: &dyn ClientHost, draw: &mut dyn DrawContext, guide
                 // Drawn while any of it is on the page, cut to the page's area, so it slides in and out with the scroll.
                 if y + size > clip[0] && y < clip[1] {
                     let (yaw, pitch, zoom) = *v.scenes.entry(idx).or_insert((s.yaw, s.pitch, 1.0));
-                    let center: [f32; 3] = std::array::from_fn(|i| (lo[i] + hi[i]) as f32 / 2.0);
+                    let pan = v.pans.get(&idx).copied().unwrap_or([0.0; 3]);
+                    let center: [f32; 3] = std::array::from_fn(|i| (lo[i] + hi[i]) as f32 / 2.0 - pan[i]);
                     let blocks: Vec<SceneBlock> = cells
                         .iter()
                         // A state whose properties this port's block lacks (AE2's formed rings): the block's default state.
@@ -1084,6 +1096,7 @@ fn render(v: &mut View, host: &dyn ClientHost, draw: &mut dyn DrawContext, guide
                     let scene = mod_api::Scene::new(blocks);
                     // An isometric view spans about 1.4 blocks per block of the scene's longest side.
                     let scale = size / extent / 1.45 * zoom;
+                    v.scene_scale.insert(idx, scale);
                     // The whole box: the page's clip cuts what is scrolled off (the scene keeps its depth).
                     draw.fill(rect, 0x3000_0000);
                     // The scene's box is its corners (x0, y0, x1, y1), not a size.
@@ -1094,16 +1107,30 @@ fn render(v: &mut View, host: &dyn ClientHost, draw: &mut dyn DrawContext, guide
                     let sv = SceneView::new(center, yaw, pitch, scale);
                     annotations(draw, &mut v.tips, rect, &s.annotations, sv);
                     v.targets.push((rect, Target::Scene(idx)));
+                    // GuideME's corner buttons: zoom in, zoom out, back to the first view.
+                    for (k, (label, t)) in [("+", Target::SceneZoom(idx, true)), ("-", Target::SceneZoom(idx, false)), ("⟲", Target::SceneReset(idx))].into_iter().enumerate() {
+                        let b = [rect[0] + rect[2] - 12.0, rect[1] + 2.0 + k as f32 * 12.0, 10.0, 10.0];
+                        let over = inside(b, mouse);
+                        draw.fill(b, if over { 0xC040_4860 } else { 0x8020_2430 });
+                        let lw = draw.text_width(label);
+                        draw.text(label, [b[0] + (b[2] - lw) / 2.0, b[1] + 1.0], if over { 0xFFFF_FFFF } else { DIM }, false);
+                        v.targets.push((b, t));
+                    }
                     // The block under the pointer: outlined, named by its tooltip, and a click opens its page.
                     if v.dragging.is_none()
                         && inside(rect, mouse)
+                        && !inside([rect[0] + rect[2] - 12.0, rect[1] + 2.0, 10.0, 34.0], mouse)
                         && let Some((p, id)) = scene_pick(rect, sv, &cells, mouse)
                     {
                         let lo = [p[0] as f32, p[1] as f32, p[2] as f32];
                         let hi = [lo[0] + 1.0, lo[1] + 1.0, lo[2] + 1.0];
-                        let outline = md::Annotation { shape: md::Shape::Box(lo, hi), color: 0xFFFF_FFFF, thickness: 1.0 / 16.0, text: String::new() };
+                        // One GUI pixel wide at any zoom, and cut to the scene's box.
+                        let outline = md::Annotation { shape: md::Shape::Box(lo, hi), color: 0xFFFF_FFFF, thickness: 1.0 / sv.scale.max(0.01), text: String::new() };
                         let mut none = Vec::new();
-                        annotations(draw, &mut none, rect, std::slice::from_ref(&outline), sv);
+                        let mut paint = |d: &mut dyn DrawContext| annotations(d, &mut none, rect, std::slice::from_ref(&outline), sv);
+                        if draw.with_scissor(rect, &mut paint).is_err() {
+                            paint(draw);
+                        }
                         let item = id.split('[').next().unwrap_or(&id).to_owned();
                         v.targets.push(([mouse[0], mouse[1], 1.0, 1.0], Target::Item(item)));
                     }
@@ -1374,9 +1401,19 @@ pub(crate) fn click(at: [f32; 2], button: i32) -> bool {
                 }
             }
             Some(Target::Scene(i)) => {
-                if button == 0 {
+                if button == 0 || button == 1 {
                     v.dragging = Some(i);
+                    v.panning = button == 1;
                 }
+            }
+            Some(Target::SceneZoom(i, zoom_in)) => {
+                if let Some(s) = v.scenes.get_mut(&i) {
+                    s.2 = (s.2 * if zoom_in { 1.25 } else { 1.0 / 1.25 }).clamp(0.3, 5.0);
+                }
+            }
+            Some(Target::SceneReset(i)) => {
+                v.scenes.remove(&i);
+                v.pans.remove(&i);
             }
             Some(Target::Tip(_)) => {}
             Some(Target::Nav) | None => {
@@ -1392,6 +1429,19 @@ pub(crate) fn click(at: [f32; 2], button: i32) -> bool {
 pub(crate) fn drag(delta: [f32; 2]) -> bool {
     with(|v| {
         let Some(i) = v.dragging else { return v.open };
+        if v.panning {
+            // Move the scene with the pointer: the screen's right and down as directions in the scene (see `scene_point`).
+            let (Some(&(yaw, pitch, _)), Some(&scale)) = (v.scenes.get(&i), v.scene_scale.get(&i)) else { return true };
+            let (sy, cy) = yaw.to_radians().sin_cos();
+            let (sp, cp) = (-pitch).to_radians().sin_cos();
+            let right = [-cy, 0.0, -sy];
+            let down = [-sy * sp, -cp, cy * sp];
+            let p = v.pans.entry(i).or_insert([0.0; 3]);
+            for k in 0..3 {
+                p[k] += (right[k] * delta[0] + down[k] * delta[1]) / scale.max(0.01);
+            }
+            return true;
+        }
         if let Some(s) = v.scenes.get_mut(&i) {
             s.0 += delta[0] * 1.5;
             s.1 = (s.1 + delta[1] * 1.5).clamp(-89.0, 89.0);
