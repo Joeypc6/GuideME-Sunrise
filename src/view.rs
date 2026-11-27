@@ -808,9 +808,6 @@ pub(crate) fn draw(host: &dyn ClientHost, draw: &mut dyn DrawContext, mouse: [f3
             let lines: Vec<Text> = t.lines().map(Text::literal).collect();
             let _ = draw.gui_tooltip(&lines, mouse);
         }
-        Some(Target::Scene(_)) => {
-            let _ = draw.gui_tooltip(&[Text::literal(format!("§7{}", tr(host, "guideme.scene_hint", "Drag to turn, scroll to zoom")))], mouse);
-        }
         _ => {}
     }
 }
@@ -1094,10 +1091,30 @@ fn render(v: &mut View, host: &dyn ClientHost, draw: &mut dyn DrawContext, guide
                     if scene.blocks.is_empty() {
                         draw.text("?", [rect[0] + 2.0, rect[1] + 2.0], DIM, false);
                     }
-                    annotations(draw, &mut v.tips, rect, &s.annotations, SceneView::new(center, yaw, pitch, scale));
+                    let sv = SceneView::new(center, yaw, pitch, scale);
+                    annotations(draw, &mut v.tips, rect, &s.annotations, sv);
                     v.targets.push((rect, Target::Scene(idx)));
+                    // The block under the pointer: outlined, named by its tooltip, and a click opens its page.
+                    if v.dragging.is_none()
+                        && inside(rect, mouse)
+                        && let Some((p, id)) = scene_pick(rect, sv, &cells, mouse)
+                    {
+                        let lo = [p[0] as f32, p[1] as f32, p[2] as f32];
+                        let hi = [lo[0] + 1.0, lo[1] + 1.0, lo[2] + 1.0];
+                        let outline = md::Annotation { shape: md::Shape::Box(lo, hi), color: 0xFFFF_FFFF, thickness: 1.0 / 16.0, text: String::new() };
+                        let mut none = Vec::new();
+                        annotations(draw, &mut none, rect, std::slice::from_ref(&outline), sv);
+                        let item = id.split('[').next().unwrap_or(&id).to_owned();
+                        v.targets.push(([mouse[0], mouse[1], 1.0, 1.0], Target::Item(item)));
+                    }
                 }
-                y += size + 6.0;
+                // How to move it, right under the box.
+                let hint = tr(host, "guideme.scene_hint", "Drag to turn, scroll to zoom");
+                let hw = draw.text_width(&hint);
+                if y + size + LINE > clip[0] && y + size < clip[1] {
+                    draw.text(&hint, [left + (width - hw) / 2.0, y + size + 2.0], DIM, false);
+                }
+                y += size + LINE + 6.0;
             }
             Block::SubPages(_) | Block::CategoryIndex(_) => {
                 // The pages under this one, or in a category, as links with their icons.
@@ -1652,4 +1669,50 @@ pub(crate) fn home_char(c: char) -> bool {
         }
         true
     })
+}
+
+/// The scene block under `mouse`: of the blocks whose projected cube covers the point, the one nearest the viewer.
+pub(crate) fn scene_pick(rect: [f32; 4], view: SceneView, cells: &[([i32; 3], String)], mouse: [f32; 2]) -> Option<([i32; 3], String)> {
+    let (sy, cy) = view.yaw.to_radians().sin_cos();
+    let (sp, cp) = (-view.pitch).to_radians().sin_cos();
+    // Depth along the view: smaller is nearer (the same turn as `scene_point`).
+    let depth = |p: [f32; 3]| {
+        let v = [p[0] - view.center[0], p[1] - view.center[1], p[2] - view.center[2]];
+        let z1 = -v[0] * sy + v[2] * cy;
+        v[1] * sp + z1 * cp
+    };
+    let mut best: Option<(f32, usize)> = None;
+    for (i, (p, _)) in cells.iter().enumerate() {
+        let c: Vec<[f32; 2]> = (0..8)
+            .map(|k| scene_point(rect, view, [(p[0] + (k & 1)) as f32, (p[1] + ((k >> 1) & 1)) as f32, (p[2] + ((k >> 2) & 1)) as f32]))
+            .collect();
+        if !in_hull(&c, mouse) {
+            continue;
+        }
+        let d = depth([p[0] as f32 + 0.5, p[1] as f32 + 0.5, p[2] as f32 + 0.5]);
+        if best.is_none_or(|(bd, _)| d < bd) {
+            best = Some((d, i));
+        }
+    }
+    best.map(|(_, i)| cells[i].clone())
+}
+
+/// Whether `q` is inside the convex hull of `pts`.
+pub(crate) fn in_hull(pts: &[[f32; 2]], q: [f32; 2]) -> bool {
+    let mut p: Vec<[f32; 2]> = pts.to_vec();
+    p.sort_by(|a, b| a[0].total_cmp(&b[0]).then(a[1].total_cmp(&b[1])));
+    let cross = |o: [f32; 2], a: [f32; 2], b: [f32; 2]| (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+    let mut hull: Vec<[f32; 2]> = Vec::new();
+    for pass in 0..2 {
+        let start = hull.len();
+        let it: Box<dyn Iterator<Item = &[f32; 2]>> = if pass == 0 { Box::new(p.iter()) } else { Box::new(p.iter().rev()) };
+        for &x in it {
+            while hull.len() >= start + 2 && cross(hull[hull.len() - 2], hull[hull.len() - 1], x) <= 0.0 {
+                hull.pop();
+            }
+            hull.push(x);
+        }
+        hull.pop();
+    }
+    hull.len() >= 3 && (0..hull.len()).all(|i| cross(hull[i], hull[(i + 1) % hull.len()], q) >= 0.0)
 }

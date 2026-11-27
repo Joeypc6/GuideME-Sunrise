@@ -216,3 +216,11 @@ fn inline_image_span() {
     assert!(s.iter().all(|x| !x.text.contains('!')));
     assert!(s.iter().any(|x| x.text == "x" && x.link.is_some()));
 }
+
+#[test]
+fn scene_pick_hull() {
+    use crate::view::in_hull;
+    let sq = [[0.0, 0.0], [10.0, 0.0], [10.0, 10.0], [0.0, 10.0], [5.0, 5.0]];
+    assert!(in_hull(&sq, [5.0, 2.0]));
+    assert!(!in_hull(&sq, [11.0, 5.0]));
+}
