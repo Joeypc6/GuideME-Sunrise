@@ -69,3 +69,16 @@ pub fn level_number(level: mod_api::PermissionLevel) -> u8 {
         _ => 4,
     }
 }
+
+pub(crate) static RECIPE_REQUEST: std::sync::Mutex<Option<(String, bool)>> = std::sync::Mutex::new(None);
+
+/// R or U pressed over an item in a guide: `(item, uses)` (`uses` false = its recipes). A recipe viewer (JEI) takes
+/// it once per frame, shows the recipes or uses, and calls `close` when it did; None when nothing was asked.
+pub fn take_recipe_request() -> Option<(String, bool)> {
+    RECIPE_REQUEST.lock().unwrap_or_else(|e| e.into_inner()).take()
+}
+
+/// Closes the guide (a recipe viewer opening its window over the screen under it).
+pub fn close() {
+    view::with(|v| v.close());
+}

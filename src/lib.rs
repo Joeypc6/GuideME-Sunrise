@@ -172,6 +172,14 @@ impl Hooks for Mod {
             view::home_key(event.key);
             return Flow::Cancel;
         }
+        // R / U over an item in the guide: JEI's recipes or uses for it, over the screen under the guide.
+        if matches!(event.key, "key.keyboard.r" | "key.keyboard.u")
+            && let Some(view::Target::Item(id)) = view::with(|v| if v.open { v.target_at(event.screen.mouse) } else { None })
+        {
+            // JEI depends on GuideME (not the other way), so it takes the request through `api::take_recipe_request`.
+            *api::RECIPE_REQUEST.lock().unwrap_or_else(|e| e.into_inner()) = Some((id, event.key == "key.keyboard.u"));
+            return Flow::Cancel;
+        }
         if view::with(|v| v.open) {
             match event.key {
                 "key.keyboard.escape" => view::with(|v| v.close()),
