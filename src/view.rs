@@ -63,6 +63,8 @@ pub(crate) struct View {
     /// An open asked for by a command, done on the next frame (it needs the mutable host).
     pub pending: Option<(usize, String)>,
     pub lang: String,
+    /// The shown guide's namespace (inline pictures resolve against it while drawing).
+    pub ns: String,
     /// What the pointer is over this frame, its tooltip drawn after the locks are released.
     pub hover: Option<Target>,
     /// The home (gallery of guides) is shown instead of a page.
@@ -266,7 +268,10 @@ fn cell_width(host: &dyn ClientHost, draw: &mut dyn DrawContext, cell: &[Span], 
         if s.text == "\n" {
             continue;
         }
-        if let Some(id) = s.text.strip_prefix('\u{1}') {
+        if s.text.starts_with('\u{2}') {
+            // An inline picture: about an icon's width.
+            w += 10.0 + space;
+        } else if let Some(id) = s.text.strip_prefix('\u{1}') {
             w += 10.0 + draw.text_width(&item_name(host, id)) + space;
         } else {
             let shown = if s.bold || header { format!("§l{}", s.text) } else { s.text.clone() };
@@ -313,6 +318,46 @@ fn flow(
         if s.text == "\n" {
             x = left;
             y += LINE;
+            continue;
+        }
+        // An inline picture: scaled to the line's height, its alt text when the guide has no such picture.
+        if let Some(rest) = s.text.strip_prefix('\u{2}') {
+            let (src, alt) = rest.split_once('\u{0}').unwrap_or((rest, ""));
+            let ns = v.ns.clone();
+            match image(host, &ns, &page, src) {
+                Some((pic, size)) => {
+                    let h = 9.0;
+                    let w = (size[0] as f32 * h / size[1].max(1) as f32).min(width);
+                    if x > left && x + w > left + width {
+                        x = left;
+                        y += LINE;
+                    }
+                    if visible(y) {
+                        let dst = [x, y - 1.0, w, h];
+                        match pic {
+                            Pic::Texture(id) => {
+                                let tex = [size[0] as i32, size[1] as i32];
+                                let _ = draw.draw_gui(&mut |c| c.texture(&id, dst, GuiBlitRegion::new([0.0, 0.0], tex, tex), 0xFFFF_FFFF));
+                            }
+                            Pic::Sprite(name) => {
+                                let _ = draw.sprite(&name, [0.0, 0.0, size[0] as f32, size[1] as f32], dst, None);
+                            }
+                        }
+                    }
+                    x += w + space;
+                }
+                None => {
+                    let ww = draw.text_width(alt);
+                    if x > left && x + ww > left + width {
+                        x = left;
+                        y += LINE;
+                    }
+                    if visible(y) {
+                        draw.text(alt, [x, y], DIM, false);
+                    }
+                    x += ww + space;
+                }
+            }
             continue;
         }
         // An item link: its icon, then its name.
@@ -736,6 +781,7 @@ pub(crate) fn draw(host: &dyn ClientHost, draw: &mut dyn DrawContext, mouse: [f3
                 v.open = false;
                 return;
             };
+            v.ns = guide.ns.clone();
             render(v, host, draw, guides, guide, mouse, millis);
         });
         v.hover.take()
@@ -1084,7 +1130,7 @@ fn render(v: &mut View, host: &dyn ClientHost, draw: &mut dyn DrawContext, guide
             }
             Block::Image(alt, src) => {
                 // The PNG where the guide has it (see `image`); its alt text when the guide has no such picture.
-                if let Some((pic, size)) = image(host, guide, &v.page, src) {
+                if let Some((pic, size)) = image(host, &guide.ns, &v.page, src) {
                     let scale = (width / size[0] as f32).min(1.0);
                     let (w, h) = (size[0] as f32 * scale, size[1] as f32 * scale);
                     if y + h > clip[0] && y < clip[1] {
@@ -1255,13 +1301,13 @@ enum Pic {
 /// `ns:path` from that namespace's guide root). The PNG in `assets/<ns>/ae2guide/` is drawn straight from there, its
 /// size read from its header when the guides were loaded; else the GUI atlas's `<ns>:gui/ae2guide/<path>` or
 /// `<ns>:gui/guide/<path>` (the copy under `textures/gui/` that our upstream tools and older guides ship).
-fn image(host: &dyn ClientHost, guide: &Guide, page: &str, src: &str) -> Option<(Pic, [u32; 2])> {
+fn image(host: &dyn ClientHost, guide_ns: &str, page: &str, src: &str) -> Option<(Pic, [u32; 2])> {
     if src.is_empty() || src.contains("://") {
         return None;
     }
     let (ns, path) = match src.split_once(':') {
         Some((n, p)) => (n.to_owned(), p.trim_start_matches('/').to_owned()),
-        None => (guide.ns.clone(), book::resolve(page, src)),
+        None => (guide_ns.to_owned(), book::resolve(page, src)),
     };
     if let Some(size) = book::image_size(&ns, &path)
         && let Ok(id) = Identifier::from_parts(&ns, &format!("ae2guide/{path}"))

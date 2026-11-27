@@ -207,3 +207,12 @@ fn home_icon_resource() {
     assert_eq!(icon_resource("./assets/powah/textures/logo.png").as_deref(), Some("powah:textures/logo.png"));
     assert_eq!(icon_resource("icon.png"), None);
 }
+
+#[test]
+fn inline_image_span() {
+    let s = md::spans("has ![Plus](diagrams/plus.png) and [x](a.md)", "ae2");
+    let pics: Vec<&str> = s.iter().filter_map(|x| x.text.strip_prefix('\u{2}')).collect();
+    assert_eq!(pics, ["diagrams/plus.png\u{0}Plus"]);
+    assert!(s.iter().all(|x| !x.text.contains('!')));
+    assert!(s.iter().any(|x| x.text == "x" && x.link.is_some()));
+}

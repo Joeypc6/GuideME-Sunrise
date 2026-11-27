@@ -158,6 +158,17 @@ pub(crate) fn spans(text: &str, ns: &str) -> Vec<Span> {
             let end = chars[i + 1..].iter().position(|c| *c == '`').map(|e| i + 1 + e).unwrap_or(chars.len());
             out.push(Span { text: chars[i + 1..end].iter().collect(), code: true, bold, italic, ..Span::default() });
             i = end + 1;
+        } else if c == '!'
+            && rest.starts_with("![")
+            && let Some(mid) = rest.find("](")
+            && let Some(end) = rest[mid..].find(')')
+        {
+            // An inline picture: drawn at text height in the line (`\u{2}src\u{0}alt`).
+            flush(&mut cur, &mut out, bold, italic);
+            let alt = &rest[2..mid];
+            let src = &rest[mid + 2..mid + end];
+            out.push(Span { text: format!("\u{2}{src}\u{0}{alt}"), ..Span::default() });
+            i += rest[..mid + end + 1].chars().count();
         } else if c == '['
             && let Some(mid) = rest.find("](")
             && let Some(end) = rest[mid..].find(')')
@@ -412,7 +423,7 @@ pub(crate) fn autolink(blocks: Vec<Block>, names: &[(String, String)], wanted: i
     let mut link = |spans: Vec<Span>| -> Vec<Span> {
         let mut out = Vec::new();
         for s in spans {
-            if s.link.is_some() || s.code || s.text.starts_with('\u{1}') {
+            if s.link.is_some() || s.code || s.text.starts_with('\u{1}') || s.text.starts_with('\u{2}') {
                 if let Some(Link::Item(id)) = &s.link {
                     done.insert(id.clone());
                 }
