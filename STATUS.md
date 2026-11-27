@@ -54,3 +54,4 @@ Working copy: this folder (source of truth). Repo: Joeypc6/GuideME-Sunrise (publ
 
 - 2026-11-27 evening: own profile guideme-test (socket game-control-guideme.json, build via Z:/AE2Converter-build/guideme-native.sh). Front-block pick, U, scene +/-/reset and right-drag pan PASS there. Outline clip fix built after the test (not seen in game).
 - Search (d108db9) and the mod-name fix PASS on guideme-test (with AE2 7cba74b loaded); outline one pixel and cut to the scene box PASS. Build guideme-0.1.2-search.smod sha256 49a9aed1....
+- Main-base repin (when MOVE-TO-MAIN.md says go; it says WAIT now): SceneBlockEntity::new takes the block state (vocab change). view.rs: scene_entity(s, pos, state: mod_api::BlockState) -> SceneBlockEntity::new(id, state, fields); caller scene_entity(s, *p, st). JEI session packed a patched copy: Z:/AE2Converter-build/tmp/main/guideme-main (main-mods/guideme.smod, pin 8378c721).
