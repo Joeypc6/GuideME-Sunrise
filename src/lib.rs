@@ -125,6 +125,11 @@ impl Hooks for Mod {
             let line = if c.starts_with('/') { c } else { format!("/{c}") };
             let _ = host.send_chat(&line);
         }
+        // The guide closed by a click (its x, a `<CommandLink>`) while on its own screen (`/guideme`): close that
+        // screen too, or an empty one stays open and the next `/guideme` can't open over it.
+        if host.mod_screen() == Some(ID) && !view::with(|v| v.open || v.pending.is_some()) {
+            host.mod_screen_close(ID);
+        }
         let Some((g, page)) = view::with(|v| v.pending.take()) else { return };
         // The chat screen the command came from closes first; then the mod's own screen can open.
         if host.mod_screen_open(ID) {

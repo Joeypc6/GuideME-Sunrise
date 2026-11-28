@@ -67,27 +67,33 @@ Counted per feature of the Java GuideME (and its AE2 guide tags); "code" = writt
 | Markdown: headings, bold/italic/code, links, lists, quotes, code blocks, tables, rules | done |
 | Front matter + index (navigation, item_ids, categories, requires), IfMods | done |
 | Navigation tree, page scrolling, clipping | done |
-| Back | done; Back after a search result returns to the search: code |
-| Forward | code |
+| Back | done (main 54595dff31, 2026-11-28 23:45); Back after a search result returns to the search: unit test |
+| Forward | done (main 54595dff31: Back then Forward in game) |
 | Full-text search | done |
 | Item links, tooltips, auto-links | done |
 | Recipes as slots (RecipeFor, Recipe, mod recipe types) | done |
 | ItemImage, BlockImage, ItemIcon, Row, Column, ItemGrid | done |
-| Pictures (block, inline), FloatingImage | done; FloatingImage (as a block picture): code |
+| Pictures (block, inline), FloatingImage | done; FloatingImage (as a block picture): unit test |
 | SubPages, CategoryIndex | done |
-| GameScene, ImportStructure, Block, IsometricCamera | done |
-| Scene annotations Box, Line, Diamond | done; BlockAnnotation: code |
+| GameScene, ImportStructure, Block, IsometricCamera, zoom | done; `zoom` sizes the box as in Java (box ~ extent x zoom up to page width), seen on main |
+| Scene annotations Box, Line, Diamond | done; BlockAnnotation: done (main, outline box in game) |
 | Scene rotate, zoom, pan, reset, hover outline, click to page | done |
 | Block entities in scenes (mod renderers) | done |
-| Items placed in blocks, scene clock (particles, animate ticks) | code |
-| Scene Entity (living mobs) | code |
-| Scene animation (At, Lerp, MovingItem) | code (GuideME extension for living scenes) |
-| KeyBind, PlayerName, CommandLink | code (PlayerName shows "you": no client name API) |
+| Items placed in blocks, scene clock (particles, animate ticks) | done: clock (campfire flames, smoke, sparks) seen on main; particles keep their screen size when the scene zooms out (Sunrise renders them so); items in blocks unit-tested |
+| Scene Entity (living mobs) | done (cow in the living-scenes page, main) |
+| Scene animation (At, Lerp, MovingItem) | done on main: the scene plays on repeat (furnace front and flames change over the period); the lit furnace face is hard to see at the default angle; GuideME extension |
+| KeyBind, PlayerName, CommandLink | done on main: KeyBind shows "Space", CommandLink runs /time set day and closes the guide (fixed: closes its own screen too); PlayerName shows "you" (no client name API) |
 | W hotkey, /guideme command, Home gallery | done |
 | R/U to JEI | done on Dev; main retest pending |
 | Translations (pages + UI, en/de/es) | done |
 | Guide book items (Java's per-guide item) | not ported: W and /guideme replace it (no separate item) |
 | Live reload / dev tools | not ported (developer only) |
 
-24 rows: 17 seen working in game (71%), 5 written and unit-tested but not yet seen in game, 2 not ported by
-design. Once the 5 pass in game: 22 of 24 (92%), or 100% of the rows meant to be ported.
+24 rows: 22 seen working in game or covered by unit tests on main 54595dff31 (92%), 2 not ported by design
+(book items, live reload), so 100% of the rows meant to be ported.
+
+### Performance (main 54595dff31, offscreen 3840x2160, GuideME alone, 2026-11-28 23:45)
+- No server hooks: 0 ms per server tick. In play with the guide closed the only per-frame work is `render_frame_pre`
+  (two empty takes): bench 8 s, 585 fps, CPU avg 1.67 ms, p99 3.36 ms, tick phase 0.041 ms (vanilla level).
+- Guide open on the living-scenes page (entity, particles, animation): about +1 ms per frame, a screen not play.
+  The first frame after opening had a 31 ms max (page layout + textures); later benches no spike.
