@@ -1,17 +1,30 @@
 //! Java GuideME's guide item: `guideme:guide`, whose `guideme:guide_id` component (`"ae2:guide"`, or just `"ae2"`)
-//! names the guide it opens. GuideME's creative tab holds one per installed guide, named after it, as Java's does;
-//! `/give @p guideme:guide[guideme:guide_id="ae2:guide"]` makes one too. Using it opens that guide's start page.
+//! names the guide it opens. GuideME's creative tab holds one per installed guide, named after it, as Java's does.
+//! Using it opens that guide's start page.
+//!
+//! The creative tab's stacks carry the id in `minecraft:custom_data` (`{"guideme:guide_id": "ae2:guide"}`) instead of
+//! the component: on Sunrise Dev ba1f24e a chat line showing an item with a mod component (`/give`'s "Gave 1 [Guide]")
+//! disconnects the client (sunrise#6083, fixed on main). Both are read, so `/give @p
+//! guideme:guide[custom_data={"guideme:guide_id":"ae2:guide"}]` works everywhere and Java's
+//! `guideme:guide[guideme:guide_id="ae2:guide"]` where #6083 is in.
 use crate::{book, view};
 use mod_api::*;
 
 pub(crate) const ITEM: &str = "guideme:guide";
 pub(crate) const GUIDE_ID: &str = "guideme:guide_id";
+const CUSTOM_DATA: &str = "minecraft:custom_data";
 /// The creative tab (`data/guideme/sunrise/creative_tab/main.json`).
 pub(crate) const TAB: &str = "guideme:main";
 
 /// The guide id a stack names, if any.
 pub(crate) fn guide_id(stack: &ItemStack) -> Option<String> {
-    match stack.components()?.as_nbt().get(&JavaString::from(GUIDE_ID))? {
+    let patch = stack.components()?.as_nbt();
+    let own = patch.get(&JavaString::from(GUIDE_ID));
+    let custom = match patch.get(&JavaString::from(CUSTOM_DATA)) {
+        Some(Tag::Compound(c)) => c.get(&JavaString::from(GUIDE_ID)),
+        _ => None,
+    };
+    match own.or(custom)? {
         Tag::String(s) => Some(s.to_string_lossy()),
         _ => None,
     }
@@ -47,7 +60,9 @@ pub(crate) fn stacks(host: &dyn ClientHost) -> Vec<ItemStack> {
             .filter_map(|g| {
                 let mut stack = ItemStack::new(key, 1)?;
                 let mut patch = Compound::new();
-                patch.insert(JavaString::from(GUIDE_ID), Tag::String(JavaString::from(format!("{}:guide", g.ns).as_str())));
+                let mut data = Compound::new();
+                data.insert(JavaString::from(GUIDE_ID), Tag::String(JavaString::from(format!("{}:guide", g.ns).as_str())));
+                patch.insert(JavaString::from(CUSTOM_DATA), Tag::Compound(data));
                 let name = named.replacen("%s", &view::guide_name(host, g), 1);
                 patch.insert(JavaString::from("minecraft:item_name"), Tag::String(JavaString::from(name.as_str())));
                 stack.set_components(patch).ok()?;
