@@ -56,3 +56,38 @@ Working copy: this folder (source of truth). Repo: Joeypc6/GuideME-Sunrise (publ
 - Search (d108db9) and the mod-name fix PASS on guideme-test (with AE2 7cba74b loaded); outline one pixel and cut to the scene box PASS. Build guideme-0.1.2-search.smod sha256 49a9aed1....
 - Main-base repin (when MOVE-TO-MAIN.md says go; it says WAIT now): SceneBlockEntity::new takes the block state (vocab change). view.rs: scene_entity(s, pos, state: mod_api::BlockState) -> SceneBlockEntity::new(id, state, fields); caller scene_entity(s, *p, st). JEI session packed a patched copy: Z:/AE2Converter-build/tmp/main/guideme-main (main-mods/guideme.smod, pin 8378c721).
 - 2026-11-28: main-base a910d8a packed on Sunrise main pin 36b5ffe5f0 (main-mods/guideme.smod, sha256 0fe3cc02...). Own profile guideme-main (native-36b5ffe-92c18f245d53): Home, filter, Enter into Sunny Lyrics guide PASS.
+- 2026-11-28 evening: main-base b328da1 on pin cffe922e60 packed into main-mods (guideme.smod sha256 b0c76f15...); load test on own profile guideme-cffe: Powah guide opens and navigates, 0 panics. The 5-mod build (guideme, jei, ae2, jade, powah; native-cffe922-ccec6ef9219e) exits -1 before loading: not yet isolated (build paused while the user plays).
+
+## Parity with Java GuideME (2026-11-28)
+
+Counted per feature of the Java GuideME (and its AE2 guide tags); "code" = written and unit-tested only, not yet seen in game.
+
+| Feature | State |
+|---|---|
+| Markdown: headings, bold/italic/code, links, lists, quotes, code blocks, tables, rules | done |
+| Front matter + index (navigation, item_ids, categories, requires), IfMods | done |
+| Navigation tree, page scrolling, clipping | done |
+| Back | done; Back after a search result returns to the search: code |
+| Forward | code |
+| Full-text search | done |
+| Item links, tooltips, auto-links | done |
+| Recipes as slots (RecipeFor, Recipe, mod recipe types) | done |
+| ItemImage, BlockImage, ItemIcon, Row, Column, ItemGrid | done |
+| Pictures (block, inline), FloatingImage | done; FloatingImage (as a block picture): code |
+| SubPages, CategoryIndex | done |
+| GameScene, ImportStructure, Block, IsometricCamera | done |
+| Scene annotations Box, Line, Diamond | done; BlockAnnotation: code |
+| Scene rotate, zoom, pan, reset, hover outline, click to page | done |
+| Block entities in scenes (mod renderers) | done |
+| Items placed in blocks, scene clock (particles, animate ticks) | code |
+| Scene Entity (living mobs) | code |
+| Scene animation (At, Lerp, MovingItem) | code (GuideME extension for living scenes) |
+| KeyBind, PlayerName, CommandLink | code (PlayerName shows "you": no client name API) |
+| W hotkey, /guideme command, Home gallery | done |
+| R/U to JEI | done on Dev; main retest pending |
+| Translations (pages + UI, en/de/es) | done |
+| Guide book items (Java's per-guide item) | not ported: W and /guideme replace it (no separate item) |
+| Live reload / dev tools | not ported (developer only) |
+
+24 rows: 17 seen working in game (71%), 5 written and unit-tested but not yet seen in game, 2 not ported by
+design. Once the 5 pass in game: 22 of 24 (92%), or 100% of the rows meant to be ported.

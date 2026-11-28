@@ -26,6 +26,8 @@ pub(crate) enum Target {
     Page(usize, String),
     Item(String),
     Back,
+    /// The title bar's Forward: the page Back left.
+    Forward,
     Contents,
     Close,
     Scene(usize),
@@ -41,6 +43,8 @@ pub(crate) enum Target {
     Search,
     /// A gallery tile: that guide's start page.
     Tile(usize),
+    /// A `<CommandLink>`: run this command.
+    Command(String),
 }
 
 #[derive(Default)]
@@ -51,6 +55,8 @@ pub(crate) struct View {
     pub guide: usize,
     pub page: String,
     pub history: Vec<(usize, String)>,
+    /// Where Back came from, for Forward (most recent last); cleared by going anywhere new.
+    pub ahead: Vec<(usize, String)>,
     pub scroll: f32,
     pub nav_scroll: f32,
     /// Each scene's turn and zoom on this page, by its order: (yaw, pitch, zoom).
@@ -92,6 +98,8 @@ pub(crate) struct View {
     pub reveal: bool,
     /// The search (shown in the home's place), its words and the pages found from the last frame.
     pub searching: bool,
+    /// A `<CommandLink>`'s command, sent on the next frame (sending needs the frame hook's mutable host).
+    pub command: Option<String>,
     pub squery: String,
     pub hits: Vec<(usize, String)>,
 }
@@ -107,10 +115,53 @@ pub(crate) fn inside(r: [f32; 4], at: [f32; 2]) -> bool {
     at[0] >= r[0] && at[0] < r[0] + r[2] && at[1] >= r[1] && at[1] < r[1] + r[3]
 }
 
+/// History marks for the gallery and the search (its words as the page), beside real (guide, page) entries.
+pub(crate) const AT_HOME: usize = usize::MAX - 1;
+pub(crate) const AT_SEARCH: usize = usize::MAX - 2;
+
 impl View {
+    /// Where the window is now, as a history entry: a page, the gallery or the search with its words.
+    pub(crate) fn here(&self) -> (usize, String) {
+        match (self.home, self.searching) {
+            (true, true) => (AT_SEARCH, self.squery.clone()),
+            (true, false) => (AT_HOME, String::new()),
+            _ => (self.guide, self.page.clone()),
+        }
+    }
+    /// Shows a history entry (no history change).
+    fn show(&mut self, (g, p): (usize, String)) {
+        self.scroll = 0.0;
+        self.scenes.clear();
+        self.pans.clear();
+        self.dragging = None;
+        match g {
+            AT_HOME | AT_SEARCH => {
+                self.home = true;
+                self.searching = g == AT_SEARCH;
+                if self.searching {
+                    self.squery = p;
+                    self.sel = 0;
+                    self.home_scroll = 0.0;
+                }
+            }
+            _ => {
+                self.home = false;
+                self.searching = false;
+                self.guide = g;
+                self.page = p;
+            }
+        }
+    }
+    pub(crate) fn forward(&mut self) {
+        if let Some(next) = self.ahead.pop() {
+            self.history.push(self.here());
+            self.show(next);
+        }
+    }
     pub(crate) fn go(&mut self, guide: usize, page: String) {
         if self.open {
-            self.history.push((self.guide, std::mem::take(&mut self.page)));
+            self.history.push(self.here());
+            self.ahead.clear();
         }
         self.open = true;
         self.home = false;
@@ -122,20 +173,21 @@ impl View {
         self.pans.clear();
     }
     pub(crate) fn back(&mut self) {
-        if let Some((g, p)) = self.history.pop() {
-            self.guide = g;
-            self.page = p;
-            self.scroll = 0.0;
-            self.scenes.clear();
-            self.pans.clear();
+        if let Some(prev) = self.history.pop() {
+            self.ahead.push(self.here());
+            self.show(prev);
         }
     }
     /// Shows the gallery of guides (search and scroll kept).
     pub(crate) fn go_home(&mut self) {
+        // From a page or the search, Back returns there.
+        if self.open && (!self.home || self.searching) {
+            self.history.push(self.here());
+            self.ahead.clear();
+        }
         self.open = true;
         self.home = true;
         self.searching = false;
-        self.history.clear();
         self.scenes.clear();
         self.pans.clear();
         self.dragging = None;
@@ -145,6 +197,7 @@ impl View {
         self.home = false;
         self.own_screen = false;
         self.history.clear();
+        self.ahead.clear();
         self.dragging = None;
     }
     pub(crate) fn target_at(&self, at: [f32; 2]) -> Option<Target> {
@@ -277,6 +330,27 @@ pub(crate) fn cut(r: [f32; 4], area: [f32; 4]) -> Option<[f32; 4]> {
     (x1 > x0 && y1 > y0).then_some([x0, y0, x1 - x0, y1 - y0])
 }
 
+/// `<KeyBind>` and `<PlayerName>` spans (`\u{3}`) as the text they show now: the key's Controls label, the player.
+fn resolve_spans(host: &dyn ClientHost, spans: &[Span]) -> Vec<Span> {
+    spans
+        .iter()
+        .map(|s| match s.text.strip_prefix('\u{3}') {
+            Some("@player") => Span { text: tr(host, "guideme.player", "you"), ..s.clone() },
+            Some(id) => {
+                // A vanilla mapping (`key.jump`), else a mod's (`key.<mod>.<name>`, as Java names them).
+                let vanilla = host.vanilla_key_mapping(id).ok().and_then(|m| m.translated_key_message(host).ok());
+                let modded = || {
+                    let (owner, name) = id.strip_prefix("key.")?.split_once('.')?;
+                    host.mod_key_mapping(owner, name).ok()?.translated_key_message(host).ok()
+                };
+                let label = vanilla.or_else(modded).map(|t| host.text_string(&t)).unwrap_or_else(|| id.to_owned());
+                Span { text: label, ..s.clone() }
+            }
+            None => s.clone(),
+        })
+        .collect()
+}
+
 /// Lays out styled words in a width, drawing the visible ones; returns the height used.
 #[allow(clippy::too_many_arguments)]
 /// A table cell's width on one line: its words (bold in a header) and its item links (icon and name).
@@ -327,6 +401,8 @@ fn flow(
     colour: u32,
     clip: [f32; 2],
 ) -> f32 {
+    let resolved = resolve_spans(host, spans);
+    let spans: &[Span] = &resolved;
     let (left, mut x, mut y) = (at[0], at[0], at[1]);
     let space = draw.text_width(" ");
     // Any part of the line on the page: the page's clip cuts the rest.
@@ -445,6 +521,7 @@ fn flow(
                         v.targets.push(([x, y - 1.0, ww, LINE], Target::Page(g, target)));
                     }
                     Some(Link::Item(id)) => v.targets.push(([x, y - 1.0, ww, LINE], Target::Item(id.clone()))),
+                    Some(Link::Command(c)) => v.targets.push(([x, y - 1.0, ww, LINE], Target::Command(c.clone()))),
                     _ => {}
                 }
             }
@@ -743,14 +820,110 @@ fn draw_mod_recipe(v: &mut View, host: &dyn ClientHost, draw: &mut dyn DrawConte
 }
 
 /// The block entity a scene's `<Block entity=... nbt=...>` asks for, its fields read from the SNBT.
-fn scene_entity(s: &md::Scene, pos: [i32; 3]) -> Option<SceneBlockEntity> {
+fn scene_entity(host: &dyn Host, s: &md::Scene, pos: [i32; 3], at: u64) -> Option<SceneBlockEntity> {
     let (_, ty, nbt) = s.entities.iter().find(|e| e.0 == pos)?;
-    let Some(crate::snbt::Tag::Compound(c)) = crate::snbt::parse(nbt) else { return None };
-    let fields = mod_api::item::containers::ModBlockEntityFields { nbt: compound(&c), ..Default::default() };
+    let Some(crate::snbt::Tag::Compound(mut c)) = crate::snbt::parse(nbt) else { return None };
+    lerp_fields(&mut c, &s.anim, pos, at);
+    // Items placed in the block (a pedestal's, an inscriber's, a casting table's): the structure's `Items` list, each
+    // at its `Slot`, so the block entity's Part draws them as in the world.
+    let items = scene_items(&c)
+        .into_iter()
+        .map(|o| o.and_then(|(id, n)| ids(host).get(&id).and_then(|k| ItemStack::new(*k, n))))
+        .collect();
+    let fields = mod_api::item::containers::ModBlockEntityFields { nbt: compound(&c), items, ..Default::default() };
     Some(SceneBlockEntity::new(Identifier::parse(ty).ok()?, fields))
 }
 
 use mod_api::JavaString;
+
+/// The animation's `<At>` steps at tick `at`: each sets (or with air removes) its block, and its block entity.
+pub(crate) fn animate(cells: &mut Vec<([i32; 3], String)>, entities: &mut Vec<([i32; 3], String, String)>, anim: &md::Animation, at: u64) {
+    for step in &anim.steps {
+        let md::Step::Set { pos, ticks, id, entity } = step else { continue };
+        if at < ticks.0 || at >= ticks.1 {
+            continue;
+        }
+        if let Some(id) = id {
+            cells.retain(|c| c.0 != *pos);
+            if id != "minecraft:air" {
+                cells.push((*pos, id.clone()));
+            }
+        }
+        if let Some((ty, nbt)) = entity {
+            entities.retain(|e| e.0 != *pos);
+            entities.push((*pos, ty.clone(), nbt.clone()));
+        }
+    }
+}
+
+/// The animation's `<Lerp>` steps for the block entity at `pos` at tick `at`: each number at its dotted path, between
+/// its two values over its ticks (its end value after them; untouched before them).
+pub(crate) fn lerp_fields(c: &mut Vec<(String, crate::snbt::Tag)>, anim: &md::Animation, pos: [i32; 3], at: u64) {
+    for step in &anim.steps {
+        let md::Step::Lerp { pos: p, ticks, field, from, to } = step else { continue };
+        if *p != pos || at < ticks.0 {
+            continue;
+        }
+        let f = if ticks.1 == u64::MAX || at >= ticks.1 { 1.0 } else { (at - ticks.0) as f64 / (ticks.1 - ticks.0) as f64 };
+        let value = from + (to - from) * f;
+        // Whole numbers stay whole (an Int field); a fraction is a Double.
+        let value = if from.fract() == 0.0 && to.fract() == 0.0 { value.round() } else { value };
+        set_path(c, &field.split('.').collect::<Vec<_>>(), value);
+    }
+}
+
+fn set_path(c: &mut Vec<(String, crate::snbt::Tag)>, path: &[&str], value: f64) {
+    use crate::snbt::Tag as S;
+    let Some((first, rest)) = path.split_first() else { return };
+    let i = match c.iter().position(|(k, _)| k == first) {
+        Some(i) => i,
+        None => {
+            c.push((first.to_string(), if rest.is_empty() { S::Num(0.0) } else { S::Compound(Vec::new()) }));
+            c.len() - 1
+        }
+    };
+    match (&mut c[i].1, rest.is_empty()) {
+        (t, true) => *t = S::Num(value),
+        (S::Compound(inner), false) => set_path(inner, rest, value),
+        _ => {}
+    }
+}
+
+/// Where each `<MovingItem>` is at tick `at` (with `partial` into the next): (item id, scene point).
+pub(crate) fn moving_at(anim: &md::Animation, at: u64, partial: f32) -> Vec<(String, [f32; 3])> {
+    anim.moving
+        .iter()
+        .filter(|m| at >= m.ticks.0 && at < m.ticks.1)
+        .map(|m| {
+            let span = m.ticks.1.saturating_sub(m.ticks.0).max(1) as f32;
+            let f = (((at - m.ticks.0) as f32 + partial) / span).min(1.0);
+            (m.item.clone(), std::array::from_fn(|i| m.from[i] + (m.to[i] - m.from[i]) * f))
+        })
+        .collect()
+}
+
+/// A structure block entity's `Items` (`[{Slot: 0b, id: "ae2:silicon", count: 1}]`, `Count` in older saves) as slots:
+/// each item at its `Slot` (in list order when there is none), empty slots between, at most 64.
+pub(crate) fn scene_items(c: &[(String, crate::snbt::Tag)]) -> Vec<Option<(String, u32)>> {
+    use crate::snbt::Tag as S;
+    let mut out: Vec<Option<(String, u32)>> = Vec::new();
+    let Some((_, S::List(list))) = c.iter().find(|(k, _)| k == "Items") else { return out };
+    for (i, it) in list.iter().enumerate() {
+        let S::Compound(f) = it else { continue };
+        let get = |k: &str| f.iter().find(|(n, _)| n == k).map(|(_, v)| v);
+        let Some(S::Str(id)) = get("id") else { continue };
+        let n = match get("count").or_else(|| get("Count")) { Some(S::Num(n)) if *n >= 1.0 => *n as u32, _ => 1 };
+        let slot = match get("Slot") { Some(S::Num(n)) if *n >= 0.0 => *n as usize, _ => i };
+        if slot >= 64 {
+            continue;
+        }
+        if out.len() <= slot {
+            out.resize(slot + 1, None);
+        }
+        out[slot] = Some((id.clone(), n));
+    }
+    out
+}
 
 fn compound(c: &[(String, crate::snbt::Tag)]) -> Compound {
     let mut out = Compound::new();
@@ -868,7 +1041,10 @@ fn render(v: &mut View, host: &dyn ClientHost, draw: &mut dyn DrawContext, guide
     let cw = draw.text_width(&contents);
     let bw = draw.text_width(&back);
     let cr = [close[0] - cw - 10.0, y0 + 3.0, cw + 4.0, 11.0];
-    let br = [cr[0] - bw - 10.0, y0 + 3.0, bw + 4.0, 11.0];
+    let fwd = format!("{} >", tr(host, "guideme.forward", "Forward"));
+    let fdw = draw.text_width(&fwd);
+    let fdr = [cr[0] - fdw - 10.0, y0 + 3.0, fdw + 4.0, 11.0];
+    let br = [fdr[0] - bw - 10.0, y0 + 3.0, bw + 4.0, 11.0];
     let home = tr(host, "guideme.home", "Home");
     let hw = draw.text_width(&home);
     let hr = [br[0] - hw - 10.0, y0 + 3.0, hw + 4.0, 11.0];
@@ -878,6 +1054,7 @@ fn render(v: &mut View, host: &dyn ClientHost, draw: &mut dyn DrawContext, guide
     for (r, t, target, enabled) in [
         (cr, &contents, Target::Contents, true),
         (br, &back, Target::Back, !v.history.is_empty()),
+        (fdr, &fwd, Target::Forward, !v.ahead.is_empty()),
         (hr, &home, Target::Home, true),
         (fr, &find, Target::Search, true),
     ] {
@@ -1078,13 +1255,15 @@ fn render(v: &mut View, host: &dyn ClientHost, draw: &mut dyn DrawContext, guide
                 }
             }
             Block::Scene(s) => {
-                let cells = scene_blocks(guide, &v.page, s);
+                let mut cells = scene_blocks(guide, &v.page, s);
                 let mut s = s.clone();
                 for src in &s.structures.clone() {
                     let path = book::resolve(&v.page, src);
                     let found = guide.scene_entities.get(&path).or_else(|| guide.scene_entities.get(&path.replace(".snbt", ".json")));
                     s.entities.extend(found.cloned().unwrap_or_default());
                 }
+                let at = s.anim.at(millis / 50);
+                animate(&mut cells, &mut s.entities, &s.anim, at);
                 let s = &s;
                 let idx = scene_n;
                 scene_n += 1;
@@ -1108,10 +1287,27 @@ fn render(v: &mut View, host: &dyn ClientHost, draw: &mut dyn DrawContext, guide
                         .filter_map(|(p, id)| {
                             host.block_state_id(id)
                                 .or_else(|| host.block_state_id(id.split('[').next().unwrap_or(id)))
-                                .map(|st| SceneBlock::new(*p, st, scene_entity(s, *p)))
+                                .map(|st| SceneBlock::new(*p, st, scene_entity(host, s, *p, at)))
                         })
                         .collect();
-                    let scene = mod_api::Scene::new(blocks);
+                    // A living scene: the blocks' animate ticks (flames, smoke, drips) and the mods' particles run on
+                    // the scene's own clock, 20 ticks a second, kept per scene on the page.
+                    // Living entities standing in it (at most the API's 16).
+                    let mobs: Vec<mod_api::SceneEntity> = s
+                        .mobs
+                        .iter()
+                        .take(mod_api::SCENE_MAX_ENTITIES)
+                        .map(|(id, pos, yaw, data)| {
+                            let data = match crate::snbt::parse(data) {
+                                Some(crate::snbt::Tag::Compound(c)) => compound(&c),
+                                _ => Compound::new(),
+                            };
+                            mod_api::SceneEntity::new(mod_api::GuiEntity::with_data(id.clone(), data), *pos).turned(*yaw, *yaw, 0.0)
+                        })
+                        .collect();
+                    let scene = mod_api::Scene::new(blocks)
+                        .with_entities(mobs)
+                        .with_clock(mod_api::SceneClock::new(idx as u32, millis / 50, (millis % 50) as f32 / 50.0));
                     // An isometric view spans about 1.4 blocks per block of the scene's longest side.
                     let scale = size / extent / 1.45 * zoom;
                     v.scene_scale.insert(idx, scale);
@@ -1124,6 +1320,21 @@ fn render(v: &mut View, host: &dyn ClientHost, draw: &mut dyn DrawContext, guide
                     }
                     let sv = SceneView::new(center, yaw, pitch, scale);
                     annotations(draw, &mut v.tips, rect, &s.annotations, sv);
+                    let flying = moving_at(&s.anim, at, (millis % 50) as f32 / 50.0);
+                    if !flying.is_empty() {
+                        let size = (scale * 0.5).clamp(6.0, 16.0);
+                        let mut paint = |d: &mut dyn DrawContext| {
+                            for (item, p) in &flying {
+                                if let Some(k) = ids(host).get(item) {
+                                    let [x, y] = scene_point(rect, sv, *p);
+                                    d.item(*k, [x - size / 2.0, y - size / 2.0], size);
+                                }
+                            }
+                        };
+                        if draw.with_scissor(rect, &mut paint).is_err() {
+                            paint(draw);
+                        }
+                    }
                     v.targets.push((rect, Target::Scene(idx)));
                     // GuideME's corner buttons: zoom in, zoom out, back to the first view.
                     for (k, (label, t)) in [("+", Target::SceneZoom(idx, true)), ("-", Target::SceneZoom(idx, false)), ("⟲", Target::SceneReset(idx))].into_iter().enumerate() {
@@ -1398,13 +1609,22 @@ pub(crate) fn click(at: [f32; 2], button: i32) -> bool {
             Some(Target::Close) => v.close(),
             Some(Target::Home) => v.go_home(),
             Some(Target::Search) => {
-                v.go_home();
+                if !(v.home && v.searching) {
+                    v.history.push(v.here());
+                    v.ahead.clear();
+                }
+                v.home = true;
                 v.searching = true;
                 v.sel = 0;
                 v.home_scroll = 0.0;
             }
             Some(Target::Tile(g)) => open_tile(v, g),
+            Some(Target::Command(c)) => {
+                v.close();
+                v.command = Some(c);
+            }
             Some(Target::Back) => v.back(),
+            Some(Target::Forward) => v.forward(),
             Some(Target::Contents) => {
                 let start = with_guides(|g| g.get(v.guide).map(|g| g.start.clone()));
                 if let Some(s) = start {

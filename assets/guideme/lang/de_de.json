@@ -18,5 +18,8 @@
   "guideme.search.title": "Handbücher durchsuchen",
   "guideme.search.hint": "Alle Seiten aller Handbücher durchsuchen...",
   "guideme.search.start": "Zum Suchen tippen",
-  "guideme.search.none": "Keine Seite passt zu „%s“"
+  "guideme.search.none": "Keine Seite passt zu „%s“",
+  "guideme.player": "du",
+  "guideme.forward": "Vor",
+  "guideme.guide.title": "GuideME"
 }

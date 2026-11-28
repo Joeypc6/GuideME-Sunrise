@@ -233,3 +233,80 @@ fn search_plain_and_snippet() {
     let low = p.to_lowercase();
     assert!(snippet(&p, &low, "cell").contains("a cell"));
 }
+
+#[test]
+fn scene_items_by_slot() {
+    let Some(crate::snbt::Tag::Compound(c)) = crate::snbt::parse(r#"{Items: [{Slot: 2b, id: "ae2:silicon", count: 3}, {id: "minecraft:stone"}]}"#) else { panic!() };
+    let items = crate::view::scene_items(&c);
+    assert_eq!(items.len(), 3);
+    assert_eq!(items[1], Some(("minecraft:stone".to_owned(), 1)));
+    assert_eq!(items[2], Some(("ae2:silicon".to_owned(), 3)));
+    assert_eq!(items[0], None);
+}
+
+#[test]
+fn scene_animation_steps() {
+    let page = "<GameScene>\n<Block x=\"0\" y=\"0\" z=\"0\" id=\"stone\" />\n<Animation period=\"40\">\n<At x=\"0\" y=\"1\" z=\"0\" ticks=\"10 20\" id=\"glass\" />\n<Lerp x=\"0\" y=\"0\" z=\"0\" ticks=\"0 20\" field=\"tank.amount\" from=\"0\" to=\"1000\" />\n<MovingItem item=\"diamond\" from=\"0 0 0\" to=\"2 0 0\" ticks=\"0 10\" />\n</Animation>\n</GameScene>";
+    let blocks = crate::md::blocks(page, "minecraft");
+    let Some(crate::md::Block::Scene(s)) = blocks.first() else { panic!("{blocks:?}") };
+    assert_eq!(s.anim.period, 40);
+    assert_eq!(s.anim.at(45), 5);
+    let mut cells = s.blocks.clone();
+    let mut ents = Vec::new();
+    crate::view::animate(&mut cells, &mut ents, &s.anim, 5);
+    assert_eq!(cells.len(), 1);
+    crate::view::animate(&mut cells, &mut ents, &s.anim, 15);
+    assert_eq!(cells[1], ([0, 1, 0], "minecraft:glass".to_owned()));
+    let mut c = Vec::new();
+    crate::view::lerp_fields(&mut c, &s.anim, [0, 0, 0], 10);
+    let Some((_, crate::snbt::Tag::Compound(tank))) = c.first() else { panic!() };
+    assert_eq!(tank[0].1, crate::snbt::Tag::Num(500.0));
+    let fly = crate::view::moving_at(&s.anim, 5, 0.0);
+    assert_eq!(fly, vec![("minecraft:diamond".to_owned(), [1.0, 0.0, 0.0])]);
+    assert!(crate::view::moving_at(&s.anim, 12, 0.0).is_empty());
+}
+
+#[test]
+fn keybind_playername_commandlink() {
+    use crate::md::{spans, Link};
+    let s = spans("Jump with <KeyBind id=\"key.jump\" />, <PlayerName/>: <CommandLink command=\"/time set day\">make it **day**</CommandLink>!", "ae2");
+    assert!(s.iter().any(|s| s.text == "\u{3}key.jump" && s.code));
+    assert!(s.iter().any(|s| s.text == "\u{3}@player"));
+    let linked: Vec<_> = s.iter().filter(|s| s.link == Some(Link::Command("/time set day".to_owned()))).collect();
+    assert_eq!(linked.len(), 2);
+    assert!(linked[1].bold);
+    assert_eq!(s.last().map(|s| s.text.as_str()), Some("!"));
+}
+
+#[test]
+fn back_and_forward_through_search() {
+    let mut v = crate::view::View::default();
+    v.go(0, "a.md".into());
+    v.go(0, "b.md".into());
+    v.go_home();
+    v.searching = true;
+    v.squery = "drive".into();
+    v.go(1, "c.md".into());
+    v.back();
+    assert!(v.home && v.searching && v.squery == "drive");
+    v.back();
+    assert!(!v.home && v.page == "b.md");
+    v.forward();
+    assert!(v.home && v.searching);
+    v.forward();
+    assert_eq!((v.guide, v.page.as_str()), (1, "c.md"));
+    v.back();
+    v.go(0, "d.md".into());
+    assert!(v.ahead.is_empty());
+}
+
+#[test]
+fn scene_entity_and_block_annotation() {
+    let page = "<GameScene>\n<Block x=\"0\" y=\"0\" z=\"0\" id=\"grass_block\" />\n<Entity id=\"cow\" x=\"0.5\" y=\"1\" z=\"0.5\" rotationY=\"90\" />\n<BlockAnnotation pos=\"0 0 0\" color=\"#ff0000\">The grass</BlockAnnotation>\n</GameScene>";
+    let blocks = crate::md::blocks(page, "minecraft");
+    let Some(crate::md::Block::Scene(s)) = blocks.first() else { panic!("{blocks:?}") };
+    assert_eq!(s.mobs, vec![("minecraft:cow".to_owned(), [0.5, 1.0, 0.5], 90.0, String::new())]);
+    assert_eq!(s.annotations.len(), 1);
+    assert_eq!(s.annotations[0].shape, crate::md::Shape::Box([0.0, 0.0, 0.0], [1.0, 1.0, 1.0]));
+    assert_eq!(s.annotations[0].text, "The grass");
+}

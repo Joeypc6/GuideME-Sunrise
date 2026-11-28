@@ -29,13 +29,23 @@ What is read (the same as AE2's guide and our upstream tools write):
 - **Scenes**: `<GameScene>` with `<ImportStructure src="x.snbt"/>` (structure SNBT, read here), our tools'
   `x.json` (`{"blocks": [[x,y,z,"id[props]"] | [x,y,z,"id",{props}]]}`; a `.snbt` src falls back to the `.json` of
   the same name), inline `<Block id x y z/>`, `<IsometricCamera yaw pitch/>`, and the annotations
-  `<BoxAnnotation min max>`, `<LineAnnotation from to>`, `<DiamondAnnotation pos>` (`color`, `thickness`; the
-  text inside is the tooltip over the mark).
+  `<BoxAnnotation min max>`, `<LineAnnotation from to>`, `<DiamondAnnotation pos>`, `<BlockAnnotation pos>`
+  (`color`, `thickness`; the text inside is the tooltip over the mark), and `<Entity id x y z rotationY data/>`
+  (living mobs, at most 16).
+- **Living scenes**: every scene runs its own clock (flames, smoke, the mods' particles), and block entities are
+  drawn by their mod's renderer from the `nbt` given (`<Block ... entity="ns:type" nbt='{...}'/>`, or the
+  structure's own), with a structure's `Items` as the items placed in the block. A scene can also change over a
+  repeating period: `<Animation period="T">` with `<At x y z ticks="a b" id="state" entity nbt/>` (a block for
+  those ticks; `minecraft:air` removes it), `<Lerp x y z ticks="a b" field="tank.amount" from to/>` (a number in
+  the block entity's fields, a dotted path, rising or falling) and `<MovingItem item from to ticks/>` (an item
+  flying in a line, drawn over the scene). Ticks are 20 a second.
 
 Markdown and tags: headings, paragraphs, **bold**, *italic*, `code`, links to pages (relative, `../x.md`),
 `<ItemLink id/>`, lists (nested, numbered), quotes, code blocks, tables, rules, `<ItemImage>`, `<BlockImage>`,
 `<ItemIcon>`, `<Row>`/`<Column>`/`<ItemGrid>`, `<RecipeFor id/>`, `<Recipe id/>`, `<SubPages/>`,
-`<CategoryIndex category/>`, pictures (`![alt](src)` and `<img src alt/>`). Ids without a namespace are the guide's own.
+`<CategoryIndex category/>`, pictures (`![alt](src)`, `<img src alt/>`, `<FloatingImage src/>`), `<KeyBind id/>`
+(the key a mapping is bound to), `<PlayerName/>`, `<CommandLink command>text</CommandLink>` (runs the command).
+Ids without a namespace are the guide's own.
 - **Pictures**: `src` is read as GuideME reads it (relative to the page, `/x.png` from the guide's root, `ns:x.png`
   from that namespace's guide root), the PNG where the page has it in `ae2guide/`, drawn straight from there. A copy
   under `assets/<ns>/textures/gui/ae2guide/<path>` or `textures/gui/guide/<path>` (from the GUI atlas, where our
@@ -54,7 +64,8 @@ Markdown and tags: headings, paragraphs, **bold**, *italic*, `code`, links to pa
   its name. Click a tile or pick one with the arrows and press Enter; Backspace edits the search, Esc closes. The
   tiles reflow to the window and GUI scale, scroll with the wheel (a bar shows when they overflow), and the
   search and scroll are kept for the next open.
-- Navigation tree on the left (icons, indented by parent, scrolls), Back and Contents in the title bar, the page
+- Navigation tree on the left (icons, indented by parent, scrolls), Search, Home, Back, Forward and Contents in the
+  title bar (Back and Forward also step through the gallery and the search, with its words), the page
   scrolls with the wheel; links and item icons open their pages; item tooltips are the game's.
 - The page and the tree are clipped to their panels (`DrawContext::with_scissor`, GuideME's scissor): a line, a
   picture, a recipe or a scene scrolled half out shows its half, and only the shown part takes clicks.

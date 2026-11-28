@@ -18,5 +18,8 @@
   "guideme.search.title": "Buscar en las guías",
   "guideme.search.hint": "Buscar en todas las páginas...",
   "guideme.search.start": "Escribe para buscar",
-  "guideme.search.none": "Ninguna página coincide con «%s»"
+  "guideme.search.none": "Ninguna página coincide con «%s»",
+  "guideme.player": "tú",
+  "guideme.forward": "Adelante",
+  "guideme.guide.title": "GuideME"
 }

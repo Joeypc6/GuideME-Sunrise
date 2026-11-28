@@ -18,5 +18,8 @@
   "guideme.search.title": "Search the guides",
   "guideme.search.hint": "Search every guide's pages...",
   "guideme.search.start": "Type to search",
-  "guideme.search.none": "No page matches \"%s\""
+  "guideme.search.none": "No page matches \"%s\"",
+  "guideme.player": "you",
+  "guideme.forward": "Forward",
+  "guideme.guide.title": "GuideME"
 }

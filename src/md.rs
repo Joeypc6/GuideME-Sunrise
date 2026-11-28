@@ -8,6 +8,8 @@ pub(crate) enum Link {
     Page(String),
     Item(String),
     Web(String),
+    /// `<CommandLink command="/x">`: clicking runs the command (as typed in chat).
+    Command(String),
 }
 
 #[derive(Clone, Debug, Default)]
@@ -32,6 +34,81 @@ pub(crate) struct Scene {
     pub pitch: f32,
     /// `<BoxAnnotation>`, `<LineAnnotation>` and `<DiamondAnnotation>`, in scene coordinates.
     pub annotations: Vec<Annotation>,
+    /// `<Animation period="T">`: what changes over the scene's repeating ticks.
+    pub anim: Animation,
+    /// `<Entity id="minecraft:cow" x="1.5" y="1" z="1.5" rotationY="90" data="{...}"/>`: living entities standing in
+    /// the scene (id, feet position, body yaw, saved fields as SNBT).
+    pub mobs: Vec<(String, [f64; 3], f32, String)>,
+}
+
+/// A scene's animation, repeating every `period` ticks (20 a second); a period of 0 is a still scene.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct Animation {
+    pub period: u64,
+    pub steps: Vec<Step>,
+    pub moving: Vec<Moving>,
+}
+
+/// One change of an animation, for ticks `ticks.0 <= t < ticks.1` of each period.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Step {
+    /// `<At x y z ticks="a b" id="state" entity="ns:type" nbt='{...}'/>`: the block (and its block entity) there for
+    /// those ticks; `id="minecraft:air"` removes it.
+    Set { pos: [i32; 3], ticks: (u64, u64), id: Option<String>, entity: Option<(String, String)> },
+    /// `<Lerp x y z ticks="a b" field="tank.amount" from="0" to="4000"/>`: a number in the block entity's saved fields
+    /// (a dotted path into its compounds) going from `from` to `to` over those ticks, then staying at `to` until the
+    /// period ends.
+    Lerp { pos: [i32; 3], ticks: (u64, u64), field: String, from: f64, to: f64 },
+}
+
+/// `<MovingItem item="ns:id" from="x y z" to="x y z" ticks="a b"/>`: an item flying in a straight line over those
+/// ticks (fusion crafting's items flying to the core), drawn over the scene.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Moving {
+    pub item: String,
+    pub from: [f32; 3],
+    pub to: [f32; 3],
+    pub ticks: (u64, u64),
+}
+
+impl Animation {
+    /// The tick within the period at scene tick `tick` (0 for a still scene).
+    pub fn at(&self, tick: u64) -> u64 {
+        if self.period == 0 { 0 } else { tick % self.period }
+    }
+}
+
+/// `ticks="a b"`: a tick range, `b` exclusive; one number is that single tick; none is the whole period.
+fn ticks(tag: &str) -> (u64, u64) {
+    let Some(v) = attr(tag, "ticks") else { return (0, u64::MAX) };
+    let mut it = v.split([' ', ',']).filter(|s| !s.is_empty()).filter_map(|s| s.parse::<u64>().ok());
+    match (it.next(), it.next()) {
+        (Some(a), Some(b)) => (a, b.max(a + 1)),
+        (Some(a), None) => (a, a + 1),
+        _ => (0, u64::MAX),
+    }
+}
+
+/// One animation child tag (its line), if it is one.
+pub(crate) fn anim_step(l: &str, anim: &mut Animation) {
+    let p = |k: &str| attr(l, k).and_then(|v| v.parse().ok()).unwrap_or(0);
+    let pos = [p("x"), p("y"), p("z")];
+    if l.starts_with("<Animation") {
+        anim.period = attr(l, "period").and_then(|v| v.parse().ok()).unwrap_or(0);
+    } else if l.starts_with("<At ") {
+        let entity = attr(l, "entity").map(|e| (crate::book::item_id("minecraft", &e), attr(l, "nbt").unwrap_or_else(|| "{}".to_owned())));
+        anim.steps.push(Step::Set { pos, ticks: ticks(l), id: attr(l, "id").map(|i| crate::book::item_id("minecraft", &i)), entity });
+    } else if l.starts_with("<Lerp ") {
+        let f = |k: &str| attr(l, k).and_then(|v| v.parse::<f64>().ok());
+        if let (Some(field), Some(from), Some(to)) = (attr(l, "field"), f("from"), f("to")) {
+            anim.steps.push(Step::Lerp { pos, ticks: ticks(l), field, from, to });
+        }
+    } else if l.starts_with("<MovingItem") {
+        let v = |k: &str| attr(l, k).as_deref().and_then(vec3);
+        if let (Some(item), Some(from), Some(to)) = (attr(l, "item"), v("from"), v("to")) {
+            anim.moving.push(Moving { item: crate::book::item_id("minecraft", &item), from, to, ticks: ticks(l) });
+        }
+    }
 }
 
 /// A scene mark (GuideME's `InWorldAnnotation`): drawn over the scene, its text the tooltip under the pointer.
@@ -76,6 +153,14 @@ pub(crate) fn annotation(tag: &str) -> Option<Annotation> {
         "BoxAnnotation" => Shape::Box(v("min")?, v("max")?),
         "LineAnnotation" => Shape::Line(v("from")?, v("to")?),
         "DiamondAnnotation" => Shape::Diamond(v("pos")?),
+        // A whole block's outline: `pos="x y z"` (or x, y and z attributes).
+        "BlockAnnotation" => {
+            let p = v("pos").or_else(|| {
+                let n = |k: &str| attr(tag, k).and_then(|s| s.parse::<f32>().ok());
+                Some([n("x")?, n("y")?, n("z")?])
+            })?;
+            Shape::Box(p, [p[0] + 1.0, p[1] + 1.0, p[2] + 1.0])
+        }
         _ => return None,
     };
     let thickness = attr(tag, "thickness").and_then(|t| t.parse().ok()).unwrap_or(0.5 / 16.0);
@@ -182,6 +267,20 @@ pub(crate) fn spans(text: &str, ns: &str) -> Vec<Span> {
             }
             i += rest[..mid + end + 1].chars().count();
         } else if c == '<'
+            && rest.starts_with("<CommandLink")
+            && let Some(open_end) = rest.find('>')
+            && let Some(close) = rest.find("</CommandLink>")
+            && close > open_end
+        {
+            // `<CommandLink command="/time set day" title="...">label</CommandLink>`: the label, linked to the command.
+            flush(&mut cur, &mut out, bold, italic);
+            let tag = &rest[..open_end + 1];
+            let command = attr(tag, "command").unwrap_or_default();
+            for s in spans(&rest[open_end + 1..close], ns) {
+                out.push(Span { link: Some(Link::Command(command.clone())), ..s });
+            }
+            i += rest[..close + "</CommandLink>".len()].chars().count();
+        } else if c == '<'
             && let Some(end) = rest.find('>')
         {
             flush(&mut cur, &mut out, bold, italic);
@@ -191,6 +290,11 @@ pub(crate) fn spans(text: &str, ns: &str) -> Vec<Span> {
                 out.push(Span { text: format!("\u{1}{id}"), link: Some(Link::Item(id)), bold, italic, ..Span::default() });
             } else if tag.starts_with("<br") {
                 out.push(Span { text: "\n".to_owned(), ..Span::default() });
+            } else if tag.starts_with("<KeyBind") {
+                // The key bound to a mapping (`<KeyBind id="key.jump" />`), named when drawn (`\u{3}` + mapping).
+                out.push(Span { text: format!("\u{3}{}", attr(tag, "id").unwrap_or_default()), bold, italic, code: true, ..Span::default() });
+            } else if tag.starts_with("<PlayerName") {
+                out.push(Span { text: "\u{3}@player".to_owned(), bold, italic, ..Span::default() });
             }
             i += tag.chars().count();
         } else {
@@ -302,7 +406,15 @@ pub(crate) fn blocks(body: &str, ns: &str) -> Vec<Block> {
             i += 1;
             continue;
         }
-        if t.starts_with('<') && !t.starts_with("<ItemLink") && !t.starts_with("<br") && !t.starts_with("<Color") && !t.starts_with("<a ") {
+        if t.starts_with('<')
+            && !t.starts_with("<ItemLink")
+            && !t.starts_with("<br")
+            && !t.starts_with("<Color")
+            && !t.starts_with("<a ")
+            && !t.starts_with("<KeyBind")
+            && !t.starts_with("<PlayerName")
+            && !t.starts_with("<CommandLink")
+        {
             flush(&mut para, &mut out);
             let name: String = t[1..].chars().take_while(|c| c.is_alphanumeric()).collect();
             match name.as_str() {
@@ -319,7 +431,9 @@ pub(crate) fn blocks(body: &str, ns: &str) -> Vec<Block> {
                         } else if let Some(open) = l.strip_prefix('<').filter(|r| r.contains("Annotation")).and(annotation(l)) {
                             // Its text runs to the closing tag (none when the tag closes itself).
                             let mut a = open;
-                            let closing = |l: &str| l.contains("</BoxAnnotation") || l.contains("</LineAnnotation") || l.contains("</DiamondAnnotation");
+                            let closing = |l: &str| {
+                                l.contains("</BoxAnnotation") || l.contains("</LineAnnotation") || l.contains("</DiamondAnnotation") || l.contains("</BlockAnnotation")
+                            };
                             let after = l.split_once('>').map(|(_, r)| r).unwrap_or("");
                             if !l.ends_with("/>") {
                                 let mut text = vec![after.split("</").next().unwrap_or("").trim().to_owned()];
@@ -341,6 +455,14 @@ pub(crate) fn blocks(body: &str, ns: &str) -> Vec<Block> {
                             }
                             j += 1;
                             continue;
+                        } else if l.starts_with("<Animation") || l.starts_with("<At ") || l.starts_with("<Lerp ") || l.starts_with("<MovingItem") {
+                            anim_step(l, &mut s.anim);
+                        } else if l.starts_with("<Entity ") {
+                            let f = |k: &str| attr(l, k).and_then(|v| v.parse::<f64>().ok()).unwrap_or(0.0);
+                            if let Some(id) = attr(l, "id") {
+                                let yaw = attr(l, "rotationY").and_then(|v| v.parse().ok()).unwrap_or(0.0);
+                                s.mobs.push((crate::book::item_id("minecraft", &id), [f("x"), f("y"), f("z")], yaw, attr(l, "data").unwrap_or_default()));
+                            }
                         } else if l.starts_with("<Block ") {
                             let p = |k: &str| attr(l, k).and_then(|v| v.parse().ok()).unwrap_or(0);
                             let pos = [p("x"), p("y"), p("z")];
@@ -383,6 +505,8 @@ pub(crate) fn blocks(body: &str, ns: &str) -> Vec<Block> {
                     i = j + 1;
                     continue;
                 }
+                // Java's floated picture (`align` left or right, text beside it): here a picture of its own.
+                "FloatingImage" => out.push(Block::Image(attr(t, "title").or_else(|| attr(t, "alt")).unwrap_or_default(), attr(t, "src").unwrap_or_default())),
                 "img" => out.push(Block::Image(attr(t, "alt").unwrap_or_default(), attr(t, "src").unwrap_or_default())),
                 "RecipeFor" => out.push(Block::RecipeFor(crate::book::item_id(ns, &attr(t, "id").unwrap_or_default()))),
                 "Recipe" => out.push(Block::Recipe(crate::book::item_id(ns, &attr(t, "id").unwrap_or_default()))),
@@ -423,7 +547,7 @@ pub(crate) fn autolink(blocks: Vec<Block>, names: &[(String, String)], wanted: i
     let mut link = |spans: Vec<Span>| -> Vec<Span> {
         let mut out = Vec::new();
         for s in spans {
-            if s.link.is_some() || s.code || s.text.starts_with('\u{1}') || s.text.starts_with('\u{2}') {
+            if s.link.is_some() || s.code || s.text.starts_with('\u{1}') || s.text.starts_with('\u{2}') || s.text.starts_with('\u{3}') {
                 if let Some(Link::Item(id)) = &s.link {
                     done.insert(id.clone());
                 }

@@ -120,6 +120,11 @@ impl Hooks for Mod {
     }
 
     fn render_frame_pre(&self, host: &mut dyn ClientHost, _event: &mut RenderFramePreEvent) {
+        // A clicked `<CommandLink>`: run it as typed in chat (the server checks permissions).
+        if let Some(c) = view::with(|v| v.command.take()) {
+            let line = if c.starts_with('/') { c } else { format!("/{c}") };
+            let _ = host.send_chat(&line);
+        }
         let Some((g, page)) = view::with(|v| v.pending.take()) else { return };
         // The chat screen the command came from closes first; then the mod's own screen can open.
         if host.mod_screen_open(ID) {

@@ -1,7 +1,7 @@
 //! Enough SNBT to read AE2's guide scenes (`ImportStructure src="x.snbt"`): a structure's `palette` (Name and
 //! Properties) and `blocks` (pos, state). Sunrise's API has no SNBT reader for mods.
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Tag {
     Compound(Vec<(String, Tag)>),
     List(Vec<Tag>),
