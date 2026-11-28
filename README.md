@@ -4,6 +4,10 @@ AE2's guidebook (LGPL-3.0; see `LICENSE`, `NOTICE`) as **one shared library mod*
 (Minecraft Java 26.3), mod id `guideme`, version 0.1.2, client side. Applied Energistics 2, Iron Furnaces,
 Hostile Neural Networks, Tinkers' Construct, JEI and Jade for Sunrise read their guides through it.
 
+![A living scene: a cow, a burning campfire and a furnace, turning in the guide](docs/screenshots/living-scene.png)
+![The guide's own pages: navigation, Home, Search, Back and Forward](docs/screenshots/using-the-guide.png)
+![KeyBind, PlayerName and CommandLink in a page](docs/screenshots/keybind-commandlink.png)
+
 ## Adding a guide to a mod: files only
 
 1. Put the pages in **`assets/<your namespace>/ae2guide/`** (assets, not data: the client reads them with a client
