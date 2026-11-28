@@ -21,5 +21,9 @@
   "guideme.search.none": "No page matches \"%s\"",
   "guideme.player": "you",
   "guideme.forward": "Forward",
-  "guideme.guide.title": "GuideME"
+  "guideme.guide.title": "GuideME",
+  "item.guideme.guide": "Guide",
+  "item.guideme.guide.named": "%s Guide",
+  "item.guideme.guide.missing": "This guide isn't installed",
+  "itemGroup.guideme": "GuideME"
 }

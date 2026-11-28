@@ -310,3 +310,10 @@ fn scene_entity_and_block_annotation() {
     assert_eq!(s.annotations[0].shape, crate::md::Shape::Box([0.0, 0.0, 0.0], [1.0, 1.0, 1.0]));
     assert_eq!(s.annotations[0].text, "The grass");
 }
+
+#[test]
+fn guide_item_ids_name_a_namespace() {
+    assert_eq!(crate::item::guide_ns("ae2:guide"), "ae2");
+    assert_eq!(crate::item::guide_ns("ae2"), "ae2");
+    assert_eq!(crate::item::guide_ns(" powah:guide "), "powah");
+}

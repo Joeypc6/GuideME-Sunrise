@@ -6,7 +6,8 @@
 //! - W (a key mapping, Options > Controls) over an item in any container screen opens that item's page, over the
 //!   screen (Sunrise's `mod_screen_open` refuses while another screen is open, so it is an overlay there);
 //! - `/guideme [namespace]` opens a guide's start page on the mod's own screen;
-//! - the item tooltip says so ("Hold W: guide") for the items with a page.
+//! - the item tooltip says so ("Hold W: guide") for the items with a page;
+//! - the guide item (`guideme:guide`, `item.rs`), one per guide in GuideME's creative tab, opens its guide.
 //!
 //! Pages are AE2's Markdown with its tags (`md.rs`), translated by `_<lang>/` folders, with 3D scenes drawn by the
 //! Sunrise's `DrawContext::draw_scene` that turn by dragging and zoom by scrolling.
@@ -14,6 +15,7 @@
 pub mod api;
 mod book;
 mod home;
+mod item;
 mod search;
 mod md;
 mod snbt;
@@ -62,9 +64,27 @@ impl Hooks for Mod {
                 icon: p.icon_path().map(str::to_owned),
             })
             .collect();
+        // Java GuideME's guide item: its behaviour is this mod's ItemPart.
+        let key = r.item_key(item::ITEM);
+        r.item_part(key, Mod);
         r.register_key_mapping(
             KeyRegistration::new("open", "key.keyboard.w").label("key.guideme.open").context(KeyConflictContext::Gui),
         );
+    }
+
+    fn component_types(&self, _context: &RegistrationContext, event: &mut ComponentTypesEvent<'_>) {
+        event.register(item::GUIDE_ID.into());
+    }
+
+    fn build_creative_mode_tab_contents(&self, host: HostSide, event: &mut BuildCreativeModeTabContentsEvent<'_>) {
+        // The guides are client assets: the client fills the tab (the creative screen is built there).
+        let HostSide::Client(host) = host else { return };
+        if event.tab != item::TAB {
+            return;
+        }
+        for stack in item::stacks(&*host) {
+            let _ = event.output.insert(CreativeTabPlacement::Last, stack, CreativeTabVisibility::Both);
+        }
     }
 
     fn add_client_reload_listeners(&self, _context: &dyn ClientReloadListenerContext, event: &mut AddClientReloadListenersEvent<'_>) {
@@ -269,6 +289,23 @@ impl Hooks for Mod {
 
     fn screen_closing(&self, _host: &dyn ClientHost, _event: &mut ScreenClosingEvent<'_>) {
         view::with(|v| v.close());
+    }
+}
+/// The guide item: using it opens its guide (on the client; the server only swings the hand, as Java's
+/// `GuideItem.use` answers success on both sides).
+#[mod_api::sunrise_part]
+impl ItemPart for Mod {
+    fn use_item(&self, host: HostSide, event: &mut UseItemEvent<'_>) -> Option<InteractionResult> {
+        match host {
+            HostSide::Client(_) => Some(if item::open(event.stack) { InteractionResult::Success } else { InteractionResult::Pass }),
+            HostSide::Server(_) => Some(if item::guide_id(event.stack).is_some() { InteractionResult::Success } else { InteractionResult::Pass }),
+        }
+    }
+
+    fn tooltip(&self, host: &dyn ClientHost, event: &mut TooltipEvent<'_, '_>) {
+        if item::guide_id(event.stack).is_some() && item::guide_index(event.stack).is_none() {
+            let _ = event.lines.push((Text::literal(view::tr(host, "item.guideme.guide.missing", "This guide isn't installed")), 0xFFFF_5555));
+        }
     }
 }
 #[cfg(test)]

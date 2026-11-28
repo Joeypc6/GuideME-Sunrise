@@ -2173,7 +2173,7 @@ fn render_search(v: &mut View, host: &dyn ClientHost, draw: &mut dyn DrawContext
 }
 
 /// A guide's name as the home shows it: the installing package's name, else its own title, else its namespace.
-fn guide_name(host: &dyn ClientHost, g: &Guide) -> String {
+pub(crate) fn guide_name(host: &dyn ClientHost, g: &Guide) -> String {
     let packages = crate::home::PACKAGES.lock().unwrap_or_else(|e| e.into_inner());
     let pkg = packages.iter().find(|p| p.id == g.ns).or_else(|| packages.iter().find(|p| p.namespaces.iter().any(|n| *n == g.ns)));
     if let Some(n) = pkg.map(|p| p.name.clone()).filter(|n| !n.is_empty()) {

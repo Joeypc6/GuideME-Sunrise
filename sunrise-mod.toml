@@ -1,10 +1,10 @@
 id = "guideme"
 name = "GuideME"
-version = "0.1.2"
+version = "0.1.3"
 description = "AE2's guidebook as a shared library for Sunrise: every mod's pages from assets/<ns>/ae2guide, W over an item to open its page, 3D scenes you can turn, translated pages."
 authors = ["Sunrise port: Joeypc6", "AppliedEnergistics2 team (guidebook)"]
 api = "0.2"
-side = "client"
+side = "both"
 capabilities = ["registries"]
 license = "LGPL-3.0-only"
 license_url = "https://github.com/Joeypc6/GuideME-Sunrise/blob/main/LICENSE"

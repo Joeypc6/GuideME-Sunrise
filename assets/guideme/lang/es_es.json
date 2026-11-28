@@ -21,5 +21,9 @@
   "guideme.search.none": "Ninguna página coincide con «%s»",
   "guideme.player": "tú",
   "guideme.forward": "Adelante",
-  "guideme.guide.title": "GuideME"
+  "guideme.guide.title": "GuideME",
+  "item.guideme.guide": "Guía",
+  "item.guideme.guide.named": "Guía de %s",
+  "item.guideme.guide.missing": "Esta guía no está instalada",
+  "itemGroup.guideme": "GuideME"
 }
