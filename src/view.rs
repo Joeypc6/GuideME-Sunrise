@@ -1274,7 +1274,12 @@ fn render(v: &mut View, host: &dyn ClientHost, draw: &mut dyn DrawContext, guide
                     (std::array::from_fn(|i| lo[i].min(p[i])), std::array::from_fn(|i| hi[i].max(p[i] + 1)))
                 });
                 let extent = (0..3).map(|i| (hi[i] - lo[i]) as f32).fold(1.0, f32::max);
-                let size = (width * 0.8).min(150.0).max(80.0);
+                // As in Java the box grows with the scene's size times its `zoom` (default 1; about 17 GUI pixels a
+                // block at zoom 1 in the isometric view), never under the usual box, up to the page's width; what the
+                // width can't hold zooms the view instead.
+                let want = ((width * 0.8).min(150.0).max(80.0)).max(extent * 1.45 * 12.0 * s.zoom.clamp(0.25, 8.0));
+                let size = want.min(width).max(80.0);
+                let extra = (want / size).max(1.0);
                 let rect = [left + (width - size) / 2.0, y, size, size];
                 // Drawn while any of it is on the page, cut to the page's area, so it slides in and out with the scroll.
                 if y + size > clip[0] && y < clip[1] {
@@ -1309,7 +1314,7 @@ fn render(v: &mut View, host: &dyn ClientHost, draw: &mut dyn DrawContext, guide
                         .with_entities(mobs)
                         .with_clock(mod_api::SceneClock::new(idx as u32, millis / 50, (millis % 50) as f32 / 50.0));
                     // An isometric view spans about 1.4 blocks per block of the scene's longest side.
-                    let scale = size / extent / 1.45 * zoom;
+                    let scale = size / extent / 1.45 * zoom * extra;
                     v.scene_scale.insert(idx, scale);
                     // The whole box: the page's clip cuts what is scrolled off (the scene keeps its depth).
                     draw.fill(rect, 0x3000_0000);

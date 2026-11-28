@@ -419,7 +419,7 @@ pub(crate) fn blocks(body: &str, ns: &str) -> Vec<Block> {
             let name: String = t[1..].chars().take_while(|c| c.is_alphanumeric()).collect();
             match name.as_str() {
                 "GameScene" => {
-                    let mut s = Scene { zoom: attr(t, "zoom").and_then(|z| z.parse().ok()).unwrap_or(4.0), yaw: 225.0, pitch: 30.0, ..Scene::default() };
+                    let mut s = Scene { zoom: attr(t, "zoom").and_then(|z| z.parse().ok()).unwrap_or(1.0), yaw: 225.0, pitch: 30.0, ..Scene::default() };
                     let mut j = i;
                     loop {
                         let l = lines[j].trim();
