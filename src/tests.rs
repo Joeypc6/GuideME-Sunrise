@@ -317,3 +317,21 @@ fn guide_item_ids_name_a_namespace() {
     assert_eq!(crate::item::guide_ns("ae2"), "ae2");
     assert_eq!(crate::item::guide_ns(" powah:guide "), "powah");
 }
+
+#[test]
+fn language_is_the_selected_locale_id() {
+    use crate::view::{locale_from_code, pick_language};
+    // The client's applied language wins, even over a lang file's own code (Ztones' zh_cn workaround).
+    assert_eq!(pick_language(Some("zh_cn"), Some("en_us".into()), Some("zho-Hans_CN".into())), "zh_cn");
+    assert_eq!(pick_language(Some("ja_JP"), None, None), "ja_jp");
+    // Without a session: a lang file's guideme.lang_code, then 26.3's language.code tag mapped back.
+    assert_eq!(pick_language(None, Some("de_de".into()), Some("deu_DE".into())), "de_de");
+    assert_eq!(pick_language(None, None, Some("zho-Hans_CN".into())), "zh_cn");
+    assert_eq!(pick_language(None, None, None), "en_us");
+    assert_eq!(locale_from_code("zho-Hans_CN"), "zh_cn");
+    assert_eq!(locale_from_code("zho-Hant_TW"), "zh_tw");
+    assert_eq!(locale_from_code("jpn_JP"), "ja_jp");
+    assert_eq!(locale_from_code("pt-BR"), "pt_br");
+    assert_eq!(locale_from_code("ko_kr"), "ko_kr");
+    assert_eq!(locale_from_code("es_419"), "es_419");
+}

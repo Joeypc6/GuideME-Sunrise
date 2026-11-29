@@ -299,12 +299,51 @@ pub(crate) fn tr(host: &dyn ClientHost, key: &str, fallback: &str) -> String {
     host.translate(key).unwrap_or_else(|| fallback.to_owned())
 }
 
+/// The selected language's locale id (`en_us`, `zh_cn`), for a guide's `_<lang>/` page folders.
 pub(crate) fn language(host: &dyn ClientHost) -> String {
-    // The API has no "selected language" read: our own lang files name their language, then vanilla's key.
-    host.translate("guideme.lang_code")
-        .or_else(|| host.translate("language.code"))
+    pick_language(
+        host.client_session().client_language().as_deref(),
+        host.translate("guideme.lang_code"),
+        host.translate("language.code"),
+    )
+}
+
+/// The client's applied language (a locale id) when the session has one; else a lang file's `guideme.lang_code`;
+/// else vanilla's `language.code` mapped back to a locale id (in 26.3 it is a tag such as `zho-Hans_CN`).
+pub(crate) fn pick_language(client: Option<&str>, own: Option<String>, vanilla: Option<String>) -> String {
+    if let Some(c) = client.map(str::trim).filter(|c| !c.is_empty()) {
+        return c.to_lowercase();
+    }
+    own.map(|c| c.trim().to_lowercase())
+        .filter(|c| !c.is_empty())
+        .or_else(|| vanilla.map(|c| locale_from_code(&c)))
         .unwrap_or_else(|| "en_us".to_owned())
-        .to_lowercase()
+}
+
+/// A language tag (`zho-Hans_CN`, `jpn_JP`, `pt-BR`) as a Minecraft locale id (`zh_cn`, `ja_jp`, `pt_br`): the script
+/// part dropped, ISO 639-2/3 language codes shortened to their two-letter form where one exists.
+pub(crate) fn locale_from_code(code: &str) -> String {
+    let code = code.trim().replace('-', "_");
+    let mut parts = code.split('_').filter(|p| !p.is_empty());
+    let lang = parts.next().unwrap_or("en").to_lowercase();
+    // The region is the last two-letter or three-digit part (a four-letter part is a script: Hans, Hant, Latn).
+    let region = code.split('_').skip(1).filter(|p| p.len() != 4).last().map(str::to_lowercase);
+    const THREE_TO_TWO: &[(&str, &str)] = &[
+        ("zho", "zh"), ("chi", "zh"), ("jpn", "ja"), ("kor", "ko"), ("deu", "de"), ("ger", "de"), ("spa", "es"),
+        ("fra", "fr"), ("fre", "fr"), ("ita", "it"), ("por", "pt"), ("rus", "ru"), ("ukr", "uk"), ("pol", "pl"),
+        ("nld", "nl"), ("dut", "nl"), ("swe", "sv"), ("nor", "no"), ("nob", "nb"), ("nno", "nn"), ("dan", "da"),
+        ("fin", "fi"), ("ces", "cs"), ("cze", "cs"), ("slk", "sk"), ("slo", "sk"), ("hun", "hu"), ("ron", "ro"),
+        ("rum", "ro"), ("bul", "bg"), ("ell", "el"), ("gre", "el"), ("tur", "tr"), ("ara", "ar"), ("heb", "he"),
+        ("hin", "hi"), ("tha", "th"), ("vie", "vi"), ("ind", "id"), ("msa", "ms"), ("may", "ms"), ("eng", "en"),
+        ("cat", "ca"), ("hrv", "hr"), ("srp", "sr"), ("slv", "sl"), ("lit", "lt"), ("lav", "lv"), ("est", "et"),
+        ("fas", "fa"), ("per", "fa"), ("bel", "be"), ("kaz", "kk"), ("isl", "is"), ("ice", "is"), ("gle", "ga"),
+        ("cym", "cy"), ("wel", "cy"), ("eus", "eu"), ("baq", "eu"), ("glg", "gl"), ("afr", "af"), ("fil", "fil"),
+    ];
+    let lang = THREE_TO_TWO.iter().find(|(three, _)| *three == lang).map_or(lang.clone(), |(_, two)| (*two).to_owned());
+    match region {
+        Some(r) => format!("{lang}_{r}"),
+        None => lang,
+    }
 }
 
 /// Cuts the click places pushed since `first` to `area` (what a clip showed of them), dropping those wholly outside.
