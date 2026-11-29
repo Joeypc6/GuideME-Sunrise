@@ -86,11 +86,11 @@ Counted per feature of the Java GuideME (and its AE2 guide tags); "code" = writt
 | W hotkey, /guideme command, Home gallery | done |
 | R/U to JEI | done on Dev; main retest pending |
 | Translations (pages + UI, en/de/es) | done |
-| Guide book items (Java's per-guide item) | not ported: W and /guideme replace it (no separate item) |
+| Guide book items (Java's per-guide item) | done in 0.1.3: `guideme:guide`, one per guide in the GuideME creative tab, use opens the guide; tested on Dev ba1f24e and main 54595dff31 (2026-11-29) |
 | Live reload / dev tools | not ported (developer only) |
 
-24 rows: 22 seen working in game or covered by unit tests on main 54595dff31 (92%), 2 not ported by design
-(book items, live reload), so 100% of the rows meant to be ported.
+24 rows: 23 seen working in game or covered by unit tests (96%); 1 not ported by design (live reload, a
+page-author tool), so 100% of the player-facing rows.
 
 ### Performance (main 54595dff31, offscreen 3840x2160, GuideME alone, 2026-11-28 23:45)
 - No server hooks: 0 ms per server tick. In play with the guide closed the only per-frame work is `render_frame_pre`

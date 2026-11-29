@@ -8,6 +8,13 @@ Hostile Neural Networks, Tinkers' Construct, JEI and Jade for Sunrise read their
 ![The guide's own pages: navigation, Home, Search, Back and Forward](docs/screenshots/using-the-guide.png)
 ![KeyBind, PlayerName and CommandLink in a page](docs/screenshots/keybind-commandlink.png)
 
+## The guide item
+
+As in Java GuideME, `guideme:guide` is a book that opens one guide. GuideME's creative tab has one per installed
+guide, named after it. To make one by command: `/give @p guideme:guide[custom_data={"guideme:guide_id":"ae2:guide"}]`.
+On bases with sunrise#6083, Java's `guideme:guide[guideme:guide_id="ae2:guide"]` works too. GuideME 0.1.3 is a
+both-sides mod: install it on the server too.
+
 ## Adding a guide to a mod: files only
 
 1. Put the pages in **`assets/<your namespace>/ae2guide/`** (assets, not data: the client reads them with a client
