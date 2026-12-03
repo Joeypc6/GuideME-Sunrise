@@ -81,7 +81,29 @@ code{background:#221e2c;padding:1px 5px;border-radius:4px;font-size:.92em}
 <div class="cta"><a class="btn main" href="https://github.com/Joeypc6/GuideME-Sunrise/releases/tag/v0.1.5">Download v0.1.5</a><a class="btn ghost" href="https://github.com/Joeypc6/GuideME-Sunrise">Source on GitHub</a><a class="btn ghost" href="https://playsunrise.net">Get Sunrise</a></div>
 </div></header>
 <section class="band" id="features"><div class="wrap"><h2>What it adds</h2><div class="feat"><div class="card"><p>Press W over an item in any container screen to open its guide page; W or Esc closes it, Backspace goes back.</p></div><div class="card"><p><code>/guideme &lt;namespace&gt;</code> opens a mod's guide on its own screen.</p></div><div class="card"><p>A navigation tree, links, item links, recipes, tables, pictures and 3D scenes of real block models you can turn and zoom.</p></div><div class="card"><p>Translated pages, chosen by the game's language, with English where a page has none.</p></div></div></div></section>
-<section class="band" id="gallery"><div class="wrap"><h2>Screenshots</h2><div class="gal"><figure class="wide"><img src="site/1-guide.jpg" alt="The W guide, opened from an Iron Furnaces item." loading="lazy"><figcaption>The W guide, opened from an Iron Furnaces item.</figcaption></figure></div></div></section>
+<section class="band" id="gallery">
+  <div class="wrap">
+    <h2>Screenshots</h2>
+    <div class="gal">
+      <figure class="wide">
+        <img src="images/living-scene.png" alt="GuideME’s Living scenes page showing a cow, a burning campfire and an outlined furnace" loading="lazy">
+        <figcaption>A living scene with a block annotation, captured on Sunrise development build <code>54595dff31</code>.</figcaption>
+      </figure>
+      <figure class="wide">
+        <img src="images/using-the-guide.png" alt="The Using the guide page opened from a guidebook, with navigation on the left and keyboard shortcuts on the right" loading="lazy">
+        <figcaption>Opening the guidebook in GuideME 0.1.3 on Sunrise Dev <code>ba1f24e</code>.</figcaption>
+      </figure>
+      <figure class="wide">
+        <img src="images/guide-book-creative.png" alt="The GuideME creative tab with a guidebook in the first slot and another in the hotbar" loading="lazy">
+        <figcaption>The creative tab in GuideME 0.1.3 on Sunrise Dev <code>ba1f24e</code>.</figcaption>
+      </figure>
+      <figure class="wide">
+        <img src="images/keybind-commandlink.png" alt="GuideME page showing the jump key, a player reference, and a link that makes it day" loading="lazy">
+        <figcaption>Key bindings and a command link on Sunrise development build <code>54595dff31</code>.</figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
 <section class="band" id="release-compatibility"><div class="wrap" style="max-width:1240px"><div style="max-width:760px"><h2>Release compatibility</h2><p class="note">The published <strong>v0.1.5</strong> download targets Dev <code>ba1f24e</code>. The <a href="https://github.com/sunrise-org/sunrise/releases/tag/dev-2026-12-02-814d486">814d486</a> port passes Linux checks. Recipe and usage shortcuts use built-in JEI. Opening a guide with W from inside JEI still needs API support.</p></div></div></section>
 <section class="band" id="perf"><div class="wrap" style="max-width:1240px"><div style="max-width:760px"><h2>Performance</h2><p class="note">Earlier benchmark. Guide open on the living-scenes page (Nov 28). White line: the 0.1 ms budget.</p><div class="meter"><div class="row"><span>Server, per tick</span><span>≈ 0 ms</span></div><div class="track"><div class="fill" style="width:1.5%"></div><div class="budget" style="left:62.5%"></div></div></div><div class="meter"><div class="row"><span>Client, guide open, per frame</span><span>≈ +1 ms</span></div><div class="track"><div class="fill" style="width:100.0%"></div><div class="budget" style="left:62.5%"></div></div></div><p class="note">GuideME has no server hooks. Its cost is only while the guide is open; animated scene pages cost the most.</p></div></div></section><section class="band" id="about"><div class="wrap prose"><h2>About</h2><p>The W guide for Sunrise mods: AE2's guidebook as one shared library mod.</p><p>A port of the guidebook from <a href="https://github.com/AppliedEnergistics/Applied-Energistics-2">Applied Energistics 2</a> to <a href="https://playsunrise.net">Sunrise</a> (Minecraft Java 26.3). The code is a new implementation on Sunrise's mod API; the page format, Markdown tags and behaviour follow AE2's. LGPL-3.0, see <code>LICENSE</code> and <code>NOTICE</code>.</p><p>Mods that ship a guide through it: Applied Energistics 2, Iron Furnaces, Hostile Neural Networks and Tinkers' Construct for Sunrise. A mod only needs its pages under <code>assets/&lt;namespace&gt;/ae2guide/</code>; no code.</p></div></section>
 <footer class="band"><div class="wrap"><span>GuideME by Joeypc6</span><span><a href="https://github.com/Joeypc6/GuideME-Sunrise">GitHub</a> · built for <a href="https://playsunrise.net">Sunrise</a></span></div></footer>
