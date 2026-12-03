@@ -7,6 +7,7 @@ A port of the guidebook from [Applied Energistics 2](https://github.com/AppliedE
 What it does:
 
 - Press W over an item in any container screen to open its guide page; W or Esc closes it, Backspace goes back.
+- With Sunrise's built-in JEI enabled, press R or U over an item in a guide for recipes or uses. W works from inventory slots. Built-in JEI keeps its panel and recipe-view item hover private.
 - `/guideme <namespace>` opens a mod's guide on its own screen.
 - A navigation tree, links, item links, recipes, tables, pictures and 3D scenes of real block models you can turn and zoom.
 - Translated pages, chosen by the game's language, with English where a page has none.

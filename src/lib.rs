@@ -172,8 +172,8 @@ impl Hooks for Mod {
         if view::open_or_busy() {
             return;
         }
-        let id = event.stack.item().id(host).unwrap_or_default().to_owned();
-        if book::page_of_item(&id).is_some() {
+        let id = event.stack.item().id(host).unwrap_or_default();
+        if api::has_page(id) {
             let key = open_key(host);
             let name = key.rsplit('.').next().unwrap_or("w").to_uppercase();
             let line = host

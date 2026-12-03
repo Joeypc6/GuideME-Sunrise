@@ -2,6 +2,20 @@
 
 Working copy: this folder (source of truth). Repo: Joeypc6/GuideME-Sunrise (public, LGPL-3.0).
 
+## Dev 814d486 performance and release verification (2026-12-03)
+
+- Rebase `907924bc` passed the Linux build, all-targets check and 25 unit tests. The public `814d486` SDK
+  built `guideme.smod` and `guideme.page.tar`. The test package SHA-256 is
+  `5d94e1ce358f5347f6bfdb3d9f7990c8b320ab485ec046f8159fe7db50f475fa`.
+- Planned Windows rig: Core i9-10850K, RTX 5070 Ti, 32 GiB RAM, fully muted, offscreen 1280×720,
+  render distance 8, simulation distance 5. Use copies of one seed-814486 world with 64 idle furnaces
+  and 64 idle barrels. GuideME adds no ticking device of its own. Sample idle, then inventory and
+  movement, with identical client features and server settings in both variants.
+- Current-build frame, tick and hitch measurements are pending the exclusive Windows slot after
+  Elevator. The older 54595dff31 samples below cannot establish this build's budget. In-game
+  verification is pending. Built-in JEI keeps its hovered-item lookup private, so W over its own
+  panels is an independent compatibility gap.
+
 ## Registry
 
 - Registered 2026-11-26: sunrise-mods#581 (issue) / #582 (registration PR, merged 06:54 UTC).

@@ -402,17 +402,19 @@ pub(crate) fn item_id(ns: &str, id: &str) -> String {
 
 /// The guide and page for an item, if a guide has one.
 pub(crate) fn page_of_item(id: &str) -> Option<(usize, String)> {
-    with_guides(|gs| page_in(gs, id))
+    with_guides(|gs| page_in(gs, id).map(|(guide, page)| (guide, page.to_owned())))
 }
 
-/// `page_of_item` over guides already in hand: while a page is drawn the guides lock is held, and taking it again
-/// would hang the game.
-pub(crate) fn page_in(gs: &[Guide], id: &str) -> Option<(usize, String)> {
+/// Find an item's page without allocating or relocking the guides during rendering.
+pub(crate) fn page_in<'a>(gs: &'a [Guide], id: &str) -> Option<(usize, &'a str)> {
     {
         for (gi, g) in gs.iter().enumerate().filter(|(_, g)| !g.commands) {
+            let local_id = id.strip_prefix(g.ns.as_str()).and_then(|rest| rest.strip_prefix(':'));
             for (path, p) in &g.pages {
-                if p.items.iter().any(|i| item_id(&g.ns, i) == id) {
-                    return Some((gi, path.clone()));
+                if p.items.iter().any(|i| {
+                    if i.contains(':') { i == id } else { Some(i.as_str()) == local_id }
+                }) {
+                    return Some((gi, path));
                 }
             }
         }
@@ -421,7 +423,7 @@ pub(crate) fn page_in(gs: &[Guide], id: &str) -> Option<(usize, String)> {
         let (ns, name) = id.split_once(':')?;
         let (gi, g) = gs.iter().enumerate().find(|(_, g)| !g.commands && g.ns == ns)?;
         let mut hits = g.pages.keys().filter(|p| p.rsplit('/').next().and_then(|f| f.strip_suffix(".md")) == Some(name));
-        let first = hits.next()?.clone();
+        let first = hits.next()?.as_str();
         hits.next().is_none().then_some((gi, first))
     }
 }

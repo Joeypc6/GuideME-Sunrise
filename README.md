@@ -3,7 +3,7 @@
 <img src="docs/images/icon.png" alt="GuideME icon" width="128">
 
 AE2's guidebook (LGPL-3.0; see `LICENSE`, `NOTICE`) as **one shared library mod** for [Sunrise](https://playsunrise.net)
-(Minecraft Java 26.3), mod id `guideme`, version 0.1.5, on both client and server (it adds the guide item). Applied Energistics 2, Iron Furnaces,
+(Minecraft Java 26.3), mod id `guideme`, version 0.1.6, on both client and server (it adds the guide item). Applied Energistics 2, Iron Furnaces,
 Hostile Neural Networks, Tinkers' Construct, JEI and Jade for Sunrise read their guides through it.
 
 ![A living scene: a cow, a burning campfire and a furnace, turning in the guide](docs/images/living-scene.png)

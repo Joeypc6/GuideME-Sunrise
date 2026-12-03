@@ -248,7 +248,7 @@ fn linked_blocks(host: &dyn ClientHost, gs: &[Guide], key: (usize, &str, &str), 
     let own: Vec<String> = gs.get(key.0).and_then(|g| g.pages.get(key.1)).map(|p| p.items.clone()).unwrap_or_default();
     let names = linkable(host, gs, key.2);
     let blocks = md::autolink(make(), &names, |id| {
-        !own.iter().any(|i| i == id || i.ends_with(&format!(":{id}"))) && book::page_in(gs, id).is_some_and(|(gi, p)| (gi, p.as_str()) != (key.0, key.1))
+        !own.iter().any(|i| i == id || i.ends_with(&format!(":{id}"))) && book::page_in(gs, id).is_some_and(|page| page != (key.0, key.1))
     });
     *g = Some(((key.0, key.1.to_owned(), key.2.to_owned()), blocks.clone()));
     blocks
@@ -1034,7 +1034,7 @@ pub(crate) fn draw(host: &dyn ClientHost, draw: &mut dyn DrawContext, mouse: [f3
                     _ => None,
                 })
                 .collect();
-            if book::page_of_item(&id).is_some() {
+            if crate::api::has_page(&id) {
                 lines.push(Text::literal(format!("§7{}", tr(host, "guideme.click_to_open", "Click to open its page"))));
             }
             let _ = draw.gui_tooltip(&lines, mouse);

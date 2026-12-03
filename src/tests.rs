@@ -13,6 +13,22 @@ fn front_matter_and_items() {
 }
 
 #[test]
+fn item_lookup_borrows_the_page_and_respects_namespaces() {
+    let mut guide = book::Guide { ns: "ae2".into(), ..Default::default() };
+    guide.pages.insert("storage.md".into(), book::Page {
+        items: vec!["drive".into(), "minecraft:chest".into()],
+        ..Default::default()
+    });
+    guide.pages.insert("tools/wrench.md".into(), book::Page::default());
+    let guides = [guide];
+    let local: Option<(usize, &str)> = book::page_in(&guides, "ae2:drive");
+    assert_eq!(local, Some((0, "storage.md")));
+    assert_eq!(book::page_in(&guides, "minecraft:chest"), Some((0, "storage.md")));
+    assert_eq!(book::page_in(&guides, "ae2:wrench"), Some((0, "tools/wrench.md")));
+    assert_eq!(book::page_in(&guides, "other:drive"), None);
+}
+
+#[test]
 fn links_resolve_relative() {
     assert_eq!(book::resolve("items/drive.md", "../index.md"), "index.md");
     assert_eq!(book::resolve("items/drive.md", "cell.md#top"), "items/cell.md");

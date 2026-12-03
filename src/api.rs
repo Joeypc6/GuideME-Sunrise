@@ -7,7 +7,7 @@ use crate::{book, view};
 
 /// Whether some guide has a page for this item (`ae2:controller`).
 pub fn has_page(item: &str) -> bool {
-    book::page_of_item(item).is_some()
+    book::with_guides(|guides| book::page_in(guides, item).is_some())
 }
 
 /// Opens the item's page over the open screen; false when no guide has one. Call it from a client hook while a
