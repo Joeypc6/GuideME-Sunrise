@@ -193,7 +193,8 @@ impl Hooks for Mod {
         view::draw(host, &mut *event.draw, event.screen.mouse, host.millis());
     }
 
-    fn screen_key_pressed_pre(&self, host: &dyn ClientHost, event: &mut ScreenKeyPressedPreEvent<'_>) -> Flow {
+    #[listener(priority = 1)]
+    fn screen_key_pressed_pre(&self, host: &mut dyn ClientHost, event: &mut ScreenKeyPressedPreEvent<'_>) -> Flow {
         if overlay_screen(event.screen.id) {
             return Flow::Continue;
         }
@@ -207,8 +208,22 @@ impl Hooks for Mod {
         if matches!(event.key, "key.keyboard.r" | "key.keyboard.u")
             && let Some(view::Target::Item(id)) = view::with(|v| if v.open { v.target_at(event.screen.mouse) } else { None })
         {
-            // JEI depends on GuideME (not the other way), so it takes the request through `api::take_recipe_request`.
-            *api::RECIPE_REQUEST.lock().unwrap_or_else(|e| e.into_inner()) = Some((id, event.key == "key.keyboard.u"));
+            let uses = event.key == "key.keyboard.u";
+            if host.is_loaded("jei") {
+                if let Some(stack) = Identifier::parse(&id).ok()
+                    .and_then(|id| host.item_key(&id))
+                    .and_then(|item| ItemStack::new(item, 1))
+                {
+                    let ingredient = jei::TypedIngredient::Item(stack);
+                    let focus = if uses { jei::Focus::input(ingredient) } else { jei::Focus::output(ingredient) };
+                    if jei::gui::open_focus(host, focus, event.screen.id, event.screen.menu) {
+                        api::close();
+                    }
+                }
+            } else {
+                // Allow another recipe viewer to pick up the request through GuideME's API.
+                *api::RECIPE_REQUEST.lock().unwrap_or_else(|e| e.into_inner()) = Some((id, uses));
+            }
             return Flow::Cancel;
         }
         if view::with(|v| v.open) {
@@ -249,35 +264,35 @@ impl Hooks for Mod {
         Flow::Continue
     }
 
-    fn screen_mouse_button_pressed_pre(&self, _host: &dyn ClientHost, event: &mut ScreenMouseButtonPressedPreEvent<'_>) -> Flow {
+    fn screen_mouse_button_pressed_pre(&self, _host: &mut dyn ClientHost, event: &mut ScreenMouseButtonPressedPreEvent<'_>) -> Flow {
         if overlay_screen(event.screen.id) {
             return Flow::Continue;
         }
         if view::click(event.screen.mouse, event.button) { Flow::Cancel } else { Flow::Continue }
     }
 
-    fn screen_mouse_button_released_pre(&self, _host: &dyn ClientHost, event: &mut ScreenMouseButtonReleasedPreEvent<'_>) -> Flow {
+    fn screen_mouse_button_released_pre(&self, _host: &mut dyn ClientHost, event: &mut ScreenMouseButtonReleasedPreEvent<'_>) -> Flow {
         if overlay_screen(event.screen.id) {
             return Flow::Continue;
         }
         if view::release() { Flow::Cancel } else { Flow::Continue }
     }
 
-    fn screen_mouse_dragged_pre(&self, _host: &dyn ClientHost, event: &mut ScreenMouseDraggedPreEvent<'_>) -> Flow {
+    fn screen_mouse_dragged_pre(&self, _host: &mut dyn ClientHost, event: &mut ScreenMouseDraggedPreEvent<'_>) -> Flow {
         if overlay_screen(event.screen.id) {
             return Flow::Continue;
         }
         if view::drag(event.delta) { Flow::Cancel } else { Flow::Continue }
     }
 
-    fn screen_mouse_scrolled_pre(&self, _host: &dyn ClientHost, event: &mut ScreenMouseScrolledPreEvent<'_>) -> Flow {
+    fn screen_mouse_scrolled_pre(&self, _host: &mut dyn ClientHost, event: &mut ScreenMouseScrolledPreEvent<'_>) -> Flow {
         if overlay_screen(event.screen.id) {
             return Flow::Continue;
         }
         if view::scroll(event.screen.mouse, event.scroll[1] as f32) { Flow::Cancel } else { Flow::Continue }
     }
 
-    fn screen_char_typed_pre(&self, _host: &dyn ClientHost, event: &mut ScreenCharTypedPreEvent<'_>) -> Flow {
+    fn screen_char_typed_pre(&self, _host: &mut dyn ClientHost, event: &mut ScreenCharTypedPreEvent<'_>) -> Flow {
         if overlay_screen(event.screen.id) {
             return Flow::Continue;
         }

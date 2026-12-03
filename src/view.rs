@@ -859,7 +859,7 @@ fn draw_mod_recipe(v: &mut View, host: &dyn ClientHost, draw: &mut dyn DrawConte
 }
 
 /// The block entity a scene's `<Block entity=... nbt=...>` asks for, its fields read from the SNBT.
-fn scene_entity(host: &dyn Host, s: &md::Scene, pos: [i32; 3], at: u64) -> Option<SceneBlockEntity> {
+fn scene_entity(host: &dyn Host, s: &md::Scene, pos: [i32; 3], state: BlockState, at: u64) -> Option<SceneBlockEntity> {
     let (_, ty, nbt) = s.entities.iter().find(|e| e.0 == pos)?;
     let Some(crate::snbt::Tag::Compound(mut c)) = crate::snbt::parse(nbt) else { return None };
     lerp_fields(&mut c, &s.anim, pos, at);
@@ -870,7 +870,7 @@ fn scene_entity(host: &dyn Host, s: &md::Scene, pos: [i32; 3], at: u64) -> Optio
         .map(|o| o.and_then(|(id, n)| ids(host).get(&id).and_then(|k| ItemStack::new(*k, n))))
         .collect();
     let fields = mod_api::item::containers::ModBlockEntityFields { nbt: compound(&c), items, ..Default::default() };
-    Some(SceneBlockEntity::new(Identifier::parse(ty).ok()?, fields))
+    Some(SceneBlockEntity::new(Identifier::parse(ty).ok()?, state, fields))
 }
 
 use mod_api::JavaString;
@@ -1330,7 +1330,7 @@ fn render(v: &mut View, host: &dyn ClientHost, draw: &mut dyn DrawContext, guide
                         .filter_map(|(p, id)| {
                             host.block_state_id(id)
                                 .or_else(|| host.block_state_id(id.split('[').next().unwrap_or(id)))
-                                .map(|st| SceneBlock::new(*p, st, scene_entity(host, s, *p, at)))
+                                .map(|st| SceneBlock::new(*p, st, scene_entity(host, s, *p, st, at)))
                         })
                         .collect();
                     // A living scene: the blocks' animate ticks (flames, smoke, drips) and the mods' particles run on

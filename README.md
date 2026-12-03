@@ -68,7 +68,8 @@ Ids without a namespace are the guide's own.
 ## Using it
 
 - **W** over an item in any container screen (a key mapping, `key.guideme.open`, rebindable in Controls) opens its
-  page; W or Esc closes it, Backspace goes back. JEI for Sunrise opens it for W over its panel and its window.
+  page; W or Esc closes it, Backspace goes back. Built-in JEI's panel and recipe view keep their hovered-item
+  lookup private.
 - `/guideme <namespace> [page]` opens a guide's start page on the guide's own screen, over the world.
 - **Home** (the main menu): `/guideme` alone, W over an empty part of an inventory window, or the Home button on
   any guide page. A search field at the top (focused: just type) filters the gallery live by mod name or id, every
@@ -85,7 +86,7 @@ Ids without a namespace are the guide's own.
 - **Scenes** are drawn by Sunrise's `DrawContext::draw_scene` (real block models): **drag to turn** (yaw and pitch),
   **right-drag to move**, **scroll over one to zoom**, and the corner buttons zoom in, zoom out and reset the view
   (the hint sits under the box). Hovering a block outlines it and shows its tooltip; a click opens its page.
-- **R / U** over an item in a guide: JEI's recipes or uses for it (JEI takes the request, `api::take_recipe_request`).
+- **R / U** over an item in a guide opens its recipes or uses when Sunrise's built-in JEI is enabled.
 - **Search** (title bar): every guide's pages by their words, titles first, each with its mod and the text around
   the match. Type, arrows and Enter or click; Home and Esc as on the main menu.
 - Item tooltips get "Press W for the guide" on items with a page.
