@@ -7,14 +7,23 @@ Working copy: this folder (source of truth). Repo: Joeypc6/GuideME-Sunrise (publ
 - Rebase `907924bc` passed the Linux build, all-targets check and 25 unit tests. The public `814d486` SDK
   built `guideme.smod` and `guideme.page.tar`. The test package SHA-256 is
   `5d94e1ce358f5347f6bfdb3d9f7990c8b320ab485ec046f8159fe7db50f475fa`.
+- The 0.1.6 candidate `706b814` removes temporary item IDs and page-path copies from tooltip and link
+  lookups. The Linux all-targets check, 26 unit tests, SDK packaging, `check --release v0.1.6` and
+  package fit check for Dev 814d486 passed. The candidate package SHA-256 is
+  `12ec149f6d8cb2b0f59554a45a1a6c766ad603eb2f39609f0a08a8dfe020b858`.
 - Planned Windows rig: Core i9-10850K, RTX 5070 Ti, 32 GiB RAM, fully muted, offscreen 1280×720,
   render distance 8, simulation distance 5. Use copies of one seed-814486 world with 64 idle furnaces
   and 64 idle barrels. GuideME adds no ticking device of its own. Sample idle, then inventory and
   movement, with identical client features and server settings in both variants.
-- Current-build frame, tick and hitch measurements are pending the exclusive Windows slot after
-  Elevator. The older 54595dff31 samples below cannot establish this build's budget. In-game
-  verification is pending. Built-in JEI keeps its hovered-item lookup private, so W over its own
-  panels is an independent compatibility gap.
+- Windows Launcher 1.3.11 compiled the 0.1.6 DLL against the official SDK, then rejected it with
+  `invalid native SDK output` on both attempts, including its automatic cold retry. The stamped JEI
+  dependency equals the digest of the SDK's built-in JEI identity. The launcher's verifier looks for
+  that digest in its external-mod records, which contain no entry for the built-in. The public 1.4.1
+  source has the same check. The Windows game never started.
+- Frame, tick and hitch measurements and in-game checks are blocked by native verification. The
+  older 54595dff31 samples below cannot establish this build's budget. Built-in JEI keeps its hovered
+  item private, so W over its own panels remains a separate compatibility gap. Release 0.1.6 is
+  pending both the native build fix and the paired in-game run.
 
 ## Registry
 
