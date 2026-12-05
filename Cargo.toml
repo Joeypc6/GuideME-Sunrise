@@ -1,9 +1,8 @@
 [package]
 name = "mod-guideme"
-version = "0.1.6"
+version = "0.1.6-alpha.1"
 edition = "2024"
 
 [dependencies]
-jei = { path = ".sunrise/sdk/api/builtin/jei" }
 # The pinned SDK's API crate (`cargo sunrise-mod` fetches it into .sunrise/sdk/).
 sunrise-mod-api = { path = ".sunrise/sdk/api/crates/sunrise-mod-api" }

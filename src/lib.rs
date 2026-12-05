@@ -209,21 +209,8 @@ impl Hooks for Mod {
             && let Some(view::Target::Item(id)) = view::with(|v| if v.open { v.target_at(event.screen.mouse) } else { None })
         {
             let uses = event.key == "key.keyboard.u";
-            if host.is_loaded("jei") {
-                if let Some(stack) = Identifier::parse(&id).ok()
-                    .and_then(|id| host.item_key(&id))
-                    .and_then(|item| ItemStack::new(item, 1))
-                {
-                    let ingredient = jei::TypedIngredient::Item(stack);
-                    let focus = if uses { jei::Focus::input(ingredient) } else { jei::Focus::output(ingredient) };
-                    if jei::gui::open_focus(host, focus, event.screen.id, event.screen.menu) {
-                        api::close();
-                    }
-                }
-            } else {
-                // Allow another recipe viewer to pick up the request through GuideME's API.
-                *api::RECIPE_REQUEST.lock().unwrap_or_else(|e| e.into_inner()) = Some((id, uses));
-            }
+            // A recipe viewer takes the request through GuideME's public API.
+            *api::RECIPE_REQUEST.lock().unwrap_or_else(|e| e.into_inner()) = Some((id, uses));
             return Flow::Cancel;
         }
         if view::with(|v| v.open) {

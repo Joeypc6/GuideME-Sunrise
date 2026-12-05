@@ -3,7 +3,7 @@
 <img src="docs/images/icon.png" alt="GuideME icon" width="128">
 
 AE2's guidebook (LGPL-3.0; see `LICENSE`, `NOTICE`) as **one shared library mod** for [Sunrise](https://playsunrise.net)
-(Minecraft Java 26.3), mod id `guideme`, version 0.1.6, on both client and server (it adds the guide item). Applied Energistics 2, Iron Furnaces,
+(Minecraft Java 26.3), mod id `guideme`, version 0.1.6-alpha.1, on both client and server (it adds the guide item). Applied Energistics 2, Iron Furnaces,
 Hostile Neural Networks, Tinkers' Construct, JEI and Jade for Sunrise read their guides through it.
 
 ![GuideME's Living scenes page showing a cow, a burning campfire and an outlined furnace](docs/images/living-scene.png)
@@ -89,7 +89,9 @@ Ids without a namespace are the guide's own.
 - **Scenes** are drawn by Sunrise's `DrawContext::draw_scene` (real block models): **drag to turn** (yaw and pitch),
   **right-drag to move**, **scroll over one to zoom**, and the corner buttons zoom in, zoom out and reset the view
   (the hint sits under the box). Hovering a block outlines it and shows its tooltip; a click opens its page.
-- **R / U** over an item in a guide opens its recipes or uses when Sunrise's built-in JEI is enabled.
+- **R / U** over an item in a guide asks a recipe viewer for its recipes or uses (`api::take_recipe_request`).
+  Sunrise's built-in JEI does not read the request, so on Dev `814d486` the keys do nothing
+  ([sunrise-launcher#729](https://github.com/sunrise-org/sunrise-launcher/issues/729)).
 - **Search** (title bar): every guide's pages by their words, titles first, each with its mod and the text around
   the match. Type, arrows and Enter or click; Home and Esc as on the main menu.
 - Item tooltips get "Press W for the guide" on items with a page.
