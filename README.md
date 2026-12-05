@@ -6,9 +6,12 @@ AE2's guidebook (LGPL-3.0; see `LICENSE`, `NOTICE`) as **one shared library mod*
 (Minecraft Java 26.3), mod id `guideme`, version 0.1.6, on both client and server (it adds the guide item). Applied Energistics 2, Iron Furnaces,
 Hostile Neural Networks, Tinkers' Construct, JEI and Jade for Sunrise read their guides through it.
 
-![A living scene: a cow, a burning campfire and a furnace, turning in the guide](docs/images/living-scene.png)
-![The guide's own pages: navigation, Home, Search, Back and Forward](docs/images/using-the-guide.png)
-![KeyBind, PlayerName and CommandLink in a page](docs/images/keybind-commandlink.png)
+![GuideME's Living scenes page showing a cow, a burning campfire and an outlined furnace](docs/images/living-scene.png)
+![The Using the guide page opened from a guidebook, with navigation on the left and keyboard shortcuts on the right](docs/images/using-the-guide.png)
+![The GuideME creative tab with a guidebook in the first slot and another in the hotbar](docs/images/guide-book-creative.png)
+![GuideME page showing the jump key, a player reference, and a link that makes it day](docs/images/keybind-commandlink.png)
+
+The guidebook captures show GuideME 0.1.3 on Sunrise Dev `ba1f24e`. The scene and command-link captures are from Sunrise development build `54595dff31`.
 
 ## The guide item
 

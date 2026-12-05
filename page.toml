@@ -20,5 +20,17 @@ issues = "https://github.com/Joeypc6/GuideME-Sunrise/issues"
 categories = ["library", "utility"]
 
 [[screenshots]]
-path = "page/1-guide.jpg"
-caption = "The W guide, opened from an Iron Furnaces item."
+path = "page/living-scene.png"
+caption = "A living scene with a cow, a campfire and an outlined furnace on Sunrise development build 54595dff31."
+
+[[screenshots]]
+path = "page/using-the-guide.png"
+caption = "The guidebook opens a page of shortcuts and navigation in GuideME 0.1.3 on Sunrise Dev ba1f24e."
+
+[[screenshots]]
+path = "page/guide-book-creative.png"
+caption = "The guidebook in GuideME's creative tab in version 0.1.3 on Sunrise Dev ba1f24e."
+
+[[screenshots]]
+path = "page/keybind-commandlink.png"
+caption = "The jump key and a link that makes it day, shown on Sunrise development build 54595dff31."
