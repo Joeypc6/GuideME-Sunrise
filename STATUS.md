@@ -2,7 +2,7 @@
 
 Working copy: this folder (source of truth). Repo: Joeypc6/GuideME-Sunrise (public, LGPL-3.0).
 
-## 0.1.6-alpha.1 (2026-12-05)
+## 0.1.6 (2026-12-05)
 
 - Built-in JEI link removed: the launcher rejects any native build that links a built-in library
   (sunrise-launcher#729), so the package could not be built by players. R/U queue a request as before 0.1.6.

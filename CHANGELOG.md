@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.6-alpha.1
+## 0.1.6
 
 - Targets Sunrise Dev 814d486 for Minecraft 26.3.
 - Item lookups reuse the page paths already stored in the guide. Tooltips and rendered links can check for a page

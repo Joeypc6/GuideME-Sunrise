@@ -2,7 +2,7 @@
 
 **Parity: 28%** (30 of 108 features the same). Audited 2026-12-05.
 
-Version 0.1.6-alpha.1 (Dev `814d486`, not yet released) changes no row: it adds no Java feature, and R/U to JEI is a port extra that is not counted.
+Version 0.1.6 (Dev `814d486`, not yet released) changes no row: it adds no Java feature, and R/U to JEI is a port extra that is not counted.
 
 Compared: the released **v0.1.5** (Sunrise Dev `ba1f24e`) against the Java mod [AppliedEnergistics/GuideME](https://github.com/AppliedEnergistics/GuideME) `main` (its docs and source, read 2026-12-05).
 
